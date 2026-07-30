@@ -66,7 +66,6 @@
     while (g.children.length) { var c = g.children[0]; g.remove(c); disposeObj(c); }
   }
 
-  var labelScale = 0.0011;
   var labelScaleWorld = 50;
   var FONT = "600 {sz}px 'Microsoft YaHei', 'PingFang SC', system-ui, sans-serif";
 
@@ -170,8 +169,10 @@
       transparent: true, opacity: 0.8 })));
   })();
 
-  // ---------- 轨道参数相关的全局场景规模 ----------
-  var sceneR = 60000;
+  // ---------- 全局缩放基准 ----------
+  var sceneR = 60000;     // 场景物理尺寸（坐标轴、轨道网格等）
+  var visualSize = RE;    // 地心附近教学标注的视觉尺寸，上限 3·RE
+  var markerSize = RE;    // 标记尺寸额外保证远距离构图下仍清晰可见
 
   // ---------- nu 对象缓存（避免每帧销毁/创建） ----------
   var nuObjs = {};
@@ -207,7 +208,7 @@
     var pos = posAt(B, nuRad);
 
     // 卫星球体缩放
-    var sr = sceneR * 0.017;
+    var sr = markerSize * 0.037;
     nuObjs.sat.geometry.dispose();
     nuObjs.sat.geometry = new THREE.SphereGeometry(sr, 20, 14);
     nuObjs.sat.position.copy(pos);
@@ -220,8 +221,8 @@
     nuObjs.rLine.geometry.dispose();
     nuObjs.rLine.geometry = new THREE.BufferGeometry().setFromPoints(
       [new THREE.Vector3(), pos]);
-    nuObjs.rLine.material.dashSize = sceneR * 0.018;
-    nuObjs.rLine.material.gapSize = sceneR * 0.013;
+    nuObjs.rLine.material.dashSize = visualSize * 0.040;
+    nuObjs.rLine.material.gapSize = visualSize * 0.029;
     nuObjs.rLine.computeLineDistances();
 
     // ν 弧线
@@ -229,7 +230,8 @@
     nuObjs.nuArc.visible = arcVis;
     if (arcVis) {
       var seg = Math.max(8, Math.round(nuRad / (Math.PI * 2) * 96));
-      var v0 = B.P.clone().normalize().multiplyScalar(sceneR * 0.14);
+      var v0 = B.P.clone().normalize()
+        .multiplyScalar(Math.max(visualSize * 0.31, RE * 1.02));
       var pts = [];
       for (var s = 0; s <= seg; s++)
         pts.push(v0.clone().applyAxisAngle(B.W, nuRad * s / seg));
@@ -241,7 +243,7 @@
     nuObjs.lbNu.visible = arcVis && labelsG.visible;
     if (nuObjs.lbNu.visible) {
       var mN = B.P.clone().applyAxisAngle(B.W, nuRad / 2)
-        .multiplyScalar(sceneR * 0.175);
+        .multiplyScalar(Math.max(visualSize * 0.38, RE * 1.16));
       nuObjs.lbNu.position.copy(mN);
       updateSpriteScale(nuObjs.lbNu, true);
     }
@@ -261,7 +263,9 @@
     }
     var B = bases();
     sceneR = Math.max(els.a * (1 + els.e), RE * 2.4) * 1.18;
-    labelScaleWorld = sceneR * labelScale;
+    visualSize = Math.max(RE * 1.2, Math.min(els.a * 0.7, RE * 3.0));
+    markerSize = Math.max(visualSize, sceneR * 0.325);
+    labelScaleWorld = Math.max(visualSize * 0.0024, sceneR * 0.00085);
 
     // 参考面（赤道面）——与地球绑定，不随半长轴 a 缩放
     var refR = RE * 2.4;
@@ -316,14 +320,14 @@
     var nodeLine = new THREE.Line(
       new THREE.BufferGeometry().setFromPoints(nlPts),
       new THREE.LineDashedMaterial(
-        { color: 0x8ea2c9, dashSize: sceneR * 0.025, gapSize: sceneR * 0.018 }));
+        { color: 0x8ea2c9, dashSize: visualSize * 0.055, gapSize: visualSize * 0.040 }));
     nodeLine.computeLineDistances();
     dyn.add(nodeLine);
 
     // 升交点标记
     var nodePos = B.node.clone().multiplyScalar(radiusAt(-els.w * D2R));
     var nmk = new THREE.Mesh(
-      new THREE.SphereGeometry(sceneR * 0.011, 16, 12),
+      new THREE.SphereGeometry(markerSize * 0.024, 16, 12),
       new THREE.MeshBasicMaterial({ color: COLORS.Om }));
     nmk.position.copy(nodePos); dyn.add(nmk);
     var lbNode = makeLabel("升交点", "#69f0ae");
@@ -335,11 +339,11 @@
     var perPos = B.P.clone().multiplyScalar(rp);
     var apoPos = B.P.clone().multiplyScalar(-ra);
     var pmk = new THREE.Mesh(
-      new THREE.SphereGeometry(sceneR * 0.012, 16, 12),
+      new THREE.SphereGeometry(markerSize * 0.026, 16, 12),
       new THREE.MeshBasicMaterial({ color: COLORS.w }));
     pmk.position.copy(perPos); dyn.add(pmk);
     var amk = new THREE.Mesh(
-      new THREE.SphereGeometry(sceneR * 0.010, 16, 12),
+      new THREE.SphereGeometry(markerSize * 0.022, 16, 12),
       new THREE.MeshBasicMaterial({ color: 0x90a4ae }));
     amk.position.copy(apoPos); dyn.add(amk);
     var lbPer = makeLabel("近地点 " + Math.round(rp - RE) + " km", "#b388ff");
@@ -354,7 +358,7 @@
       new THREE.BufferGeometry().setFromPoints(
         [new THREE.Vector3(), perPos]),
       new THREE.LineDashedMaterial(
-        { color: COLORS.w, dashSize: sceneR * 0.02, gapSize: sceneR * 0.015 }));
+        { color: COLORS.w, dashSize: visualSize * 0.044, gapSize: visualSize * 0.033 }));
     perLine.computeLineDistances();
     dyn.add(perLine);
 
@@ -364,32 +368,32 @@
     if (els.Om > 0.01) {
       arcsG.add(arcLine(new THREE.Vector3(), Z,
         new THREE.Vector3(1, 0, 0), els.Om * D2R,
-        sceneR * 0.34, COLORS.Om));
+        Math.max(visualSize * 0.75, RE * 1.45), COLORS.Om));
       var mO = new THREE.Vector3(1, 0, 0)
         .applyAxisAngle(Z, els.Om * D2R / 2)
-        .multiplyScalar(sceneR * 0.40);
+        .multiplyScalar(Math.max(visualSize * 0.88, RE * 1.62));
       var lbO = makeLabel("Ω", "#69f0ae", true);
       lbO.position.copy(mO); labelsG.add(lbO);
     }
     if (els.i > 0.01) {
       var vRef = new THREE.Vector3().crossVectors(Z, B.node);
       arcsG.add(arcLine(new THREE.Vector3(), B.node, vRef,
-        els.i * D2R, sceneR * 0.27, COLORS.i));
+        els.i * D2R, Math.max(visualSize * 0.59, RE * 1.30), COLORS.i));
       var mI = vRef.clone().applyAxisAngle(B.node, els.i * D2R / 2)
-        .multiplyScalar(sceneR * 0.33);
+        .multiplyScalar(Math.max(visualSize * 0.72, RE * 1.47));
       var lbI = makeLabel("i", "#ffb300", true);
       lbI.position.copy(mI); labelsG.add(lbI);
     }
     if (els.w > 0.01) {
       arcsG.add(arcLine(new THREE.Vector3(), B.W, B.node,
-        els.w * D2R, sceneR * 0.20, COLORS.w));
+        els.w * D2R, Math.max(visualSize * 0.44, RE * 1.15), COLORS.w));
       var mW = B.node.clone().applyAxisAngle(B.W, els.w * D2R / 2)
-        .multiplyScalar(sceneR * 0.245);
+        .multiplyScalar(Math.max(visualSize * 0.54, RE * 1.30));
       var lbW = makeLabel("ω", "#b388ff", true);
       lbW.position.copy(mW); labelsG.add(lbW);
     }
 
-    // 重建 ν 相关物件（因为 sceneR 可能变了）
+    // 重建 ν 相关物件（因为视觉缩放基准可能变了）
     initNu();
     refreshNu();
   }
