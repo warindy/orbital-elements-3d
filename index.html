@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>轨道六根数 · 交互式 3D 演示</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #0b1020;
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; }
+  #scene { position: absolute; inset: 0; }
+
+  #panel {
+    position: absolute; left: 16px; top: 16px; bottom: 16px; width: 348px;
+    overflow-y: auto; padding: 18px 18px 24px;
+    background: rgba(13, 20, 38, 0.86); backdrop-filter: blur(10px);
+    border: 1px solid rgba(120, 150, 220, 0.18); border-radius: 14px;
+    color: #dfe7ff; font-size: 13px; line-height: 1.55;
+  }
+  #panel::-webkit-scrollbar { width: 6px; }
+  #panel::-webkit-scrollbar-thumb { background: rgba(120,150,220,.3); border-radius: 3px; }
+
+  h1 { font-size: 18px; font-weight: 600; letter-spacing: 1px; }
+  .subtitle { color: #8ea2c9; font-size: 12px; margin: 2px 0 14px; }
+
+  .presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+  .presets button {
+    background: rgba(80, 110, 190, 0.16); color: #aec6ff; border: 1px solid rgba(120,150,220,.25);
+    border-radius: 8px; padding: 4px 9px; font-size: 12px; cursor: pointer;
+  }
+  .presets button:hover { background: rgba(80, 110, 190, 0.35); }
+
+  .ctrl { margin-bottom: 13px; padding: 9px 11px 11px; border-radius: 10px;
+    background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06);
+    border-left: 3px solid var(--c); }
+  .ctrl-head { display: flex; align-items: baseline; gap: 7px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--c); flex: none; align-self: center; }
+  .name { font-weight: 600; font-size: 13px; }
+  .sym { color: var(--c); font-style: italic; font-family: Georgia, serif; }
+  .val { margin-left: auto; color: var(--c); font-family: ui-monospace, monospace; font-size: 12px; }
+  .hint { color: #7d90bb; font-size: 11.5px; margin-top: 3px; }
+  input[type=range] { width: 100%; margin-top: 6px; accent-color: var(--c); height: 18px; cursor: pointer; }
+
+  .row { display: flex; align-items: center; gap: 8px; margin: 10px 0; flex-wrap: wrap; }
+  .btn {
+    background: rgba(80, 110, 190, 0.22); color: #cfe0ff; border: 1px solid rgba(120,150,220,.3);
+    border-radius: 8px; padding: 5px 12px; font-size: 12.5px; cursor: pointer;
+  }
+  .btn:hover { background: rgba(80, 110, 190, 0.4); }
+  .chk { display: flex; align-items: center; gap: 5px; color: #a9bce4; font-size: 12px; cursor: pointer; }
+  .chk input { accent-color: #4dd0e1; }
+
+  #info { margin-top: 12px; padding: 10px 12px; border-radius: 10px;
+    background: rgba(77, 208, 225, 0.07); border: 1px solid rgba(77, 208, 225, 0.2);
+    font-family: ui-monospace, monospace; font-size: 12px; color: #a5f3fc; white-space: pre-line; }
+  #warn { color: #ff8a80; font-weight: 600; }
+
+  details { margin-top: 14px; border-top: 1px solid rgba(120,150,220,.15); padding-top: 10px; }
+  summary { cursor: pointer; color: #aec6ff; font-weight: 600; font-size: 13px; }
+  details ul { margin: 8px 0 0 4px; list-style: none; }
+  details li { margin-bottom: 8px; color: #b9c8ea; font-size: 12.5px; }
+  details b { color: #fff; }
+
+  #tip { position: absolute; right: 16px; bottom: 12px; color: rgba(160, 180, 230, 0.55);
+    font-size: 12px; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="scene"></div>
+
+<div id="panel">
+  <h1>轨道六根数</h1>
+  <div class="subtitle">Kepler 轨道根数 · 几何意义交互演示</div>
+
+  <div class="presets" id="presets"></div>
+
+  <div class="ctrl" style="--c:#4dd0e1">
+    <div class="ctrl-head"><span class="dot"></span><span class="name">半长轴 <span class="sym">a</span></span><span class="val" id="v-a"></span></div>
+    <input type="range" id="s-a" min="6600" max="60000" step="50">
+    <div class="hint">椭圆的<b>大小</b>：地心到椭圆中心的距离，决定轨道周期</div>
+  </div>
+
+  <div class="ctrl" style="--c:#80deea">
+    <div class="ctrl-head"><span class="dot"></span><span class="name">偏心率 <span class="sym">e</span></span><span class="val" id="v-e"></span></div>
+    <input type="range" id="s-e" min="0" max="0.9" step="0.001">
+    <div class="hint">椭圆的<b>形状</b>：0 = 正圆，越接近 1 越扁长</div>
+  </div>
+
+  <div class="ctrl" style="--c:#ffb300">
+    <div class="ctrl-head"><span class="dot"></span><span class="name">轨道倾角 <span class="sym">i</span></span><span class="val" id="v-i"></span></div>
+    <input type="range" id="s-i" min="0" max="180" step="0.5">
+    <div class="hint">轨道面相对参考面（赤道面）的<b>倾斜程度</b>：&lt;90° 顺行，&gt;90° 逆行</div>
+  </div>
+
+  <div class="ctrl" style="--c:#69f0ae">
+    <div class="ctrl-head"><span class="dot"></span><span class="name">升交点赤经 <span class="sym">Ω</span></span><span class="val" id="v-Om"></span></div>
+    <input type="range" id="s-Om" min="0" max="360" step="1">
+    <div class="hint">轨道面在参考面上<b>转了多少</b>：春分点方向 → 升交点</div>
+  </div>
+
+  <div class="ctrl" style="--c:#b388ff">
+    <div class="ctrl-head"><span class="dot"></span><span class="name">近地点幅角 <span class="sym">ω</span></span><span class="val" id="v-w"></span></div>
+    <input type="range" id="s-w" min="0" max="360" step="1">
+    <div class="hint">椭圆在轨道面<b>内部</b>的朝向：升交点 → 近地点</div>
+  </div>
+
+  <div class="ctrl" style="--c:#ff8a80">
+    <div class="ctrl-head"><span class="dot"></span><span class="name">真近点角 <span class="sym">ν</span></span><span class="val" id="v-nu"></span></div>
+    <input type="range" id="s-nu" min="0" max="360" step="0.5">
+    <div class="hint">卫星此刻在轨道上的<b>位置</b>：近地点 → 卫星</div>
+  </div>
+
+  <div class="row">
+    <button class="btn" id="btn-play">▶ 播放轨道运动</button>
+    <label style="color:#a9bce4;font-size:12px">速度 <input type="range" id="s-speed" min="0.2" max="6" step="0.1" value="1" style="width:70px;vertical-align:middle"></label>
+  </div>
+  <div class="row">
+    <label class="chk"><input type="checkbox" id="c-arcs" checked> 角度标注</label>
+    <label class="chk"><input type="checkbox" id="c-planes" checked> 平面</label>
+    <label class="chk"><input type="checkbox" id="c-labels" checked> 文字</label>
+    <button class="btn" id="btn-view">重置视角</button>
+  </div>
+
+  <div id="info"></div>
+
+  <details>
+    <summary>六个参数分别管什么？</summary>
+    <ul>
+      <li><b style="color:#4dd0e1">a 半长轴</b> — 轨道的大小。周期 T = 2π√(a³/μ)，a 越大周期越长。</li>
+      <li><b style="color:#80deea">e 偏心率</b> — 轨道的形状。近地点 r_p = a(1−e)，远地点 r_a = a(1+e)。</li>
+      <li><b style="color:#ffb300">i 轨道倾角</b> — 轨道面与赤道面的夹角，在升交点处量。i=90° 是极轨道。</li>
+      <li><b style="color:#69f0ae">Ω 升交点赤经</b> — 在赤道面内，从春分点方向(♈)向东量到升交点。</li>
+      <li><b style="color:#b388ff">ω 近地点幅角</b> — 在轨道面内，从升交点沿运动方向量到近地点。</li>
+      <li><b style="color:#ff8a80">ν 真近点角</b> — 在轨道面内，从近地点量到卫星当前位置（唯一随时间变化的根数）。</li>
+      <li style="color:#7d90bb">前两个定形状，中间两个定轨道面朝向，第五个定面内朝向，最后一个定位置。</li>
+    </ul>
+  </details>
+</div>
+
+<div id="tip">左键拖动旋转 · 滚轮缩放 · 右键平移</div>
+
+<script src="libs/three.min.js"></script>
+<script src="libs/OrbitControls.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
