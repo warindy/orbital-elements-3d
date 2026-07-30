@@ -14,4 +14,4 @@ You can also just double-click `index.html`, but some browsers restrict local `f
 
 ## License
 
-MIT. The vendored Three.js (r128) under `libs/` retains its own MIT license.
+MIT. The vendored Three.js (r128) under `libs/` retains its own MIT license. The Earth texture (`libs/earth-tex.js`) is NASA Blue Marble imagery via the Three.js examples, embedded as a base64 data URI so WebGL texturing also works when opening the page via `file://`.
