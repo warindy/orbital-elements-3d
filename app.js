@@ -72,10 +72,12 @@
   scene.add(dyn); scene.add(nuG);
 
   // HTML 覆盖层标签：世界坐标锚点 + 对应 DOM 元素
-  var axisTips = { x: new THREE.Vector3(), z: new THREE.Vector3() };
+  var axisTips = { x: new THREE.Vector3(), y: new THREE.Vector3(), z: new THREE.Vector3() };
   var axisArrows = {};
+  var axisFullLen = 1;
   var axLabelEls = {
     x: document.getElementById("ax-x"),
+    y: document.getElementById("ax-y"),
     z: document.getElementById("ax-z")
   };
   // 角度符号（Ω/i/ω/ν）锚点，null 表示当前不显示
@@ -97,22 +99,25 @@
   // 角度符号直接投影到各自弧线的中点位置
   function updateOverlayLabels() {
     var w = container.clientWidth, h = container.clientHeight;
-    ["x", "z"].forEach(function (k) {
-      var tip = axisTips[k], lo = 0, hi = 1;
-      for (var it = 0; it < 24; it++) {
-        var mid = (lo + hi) / 2;
-        projTmp.copy(tip).multiplyScalar(mid).project(camera);
-        var inView = projTmp.z < 1 &&
+    // 三轴用同一个缩放比例，保证等长：取各轴"最远仍落在视口内"比例的最小值
+    var lo = 0, hi = 1;
+    for (var it = 0; it < 24; it++) {
+      var mid = (lo + hi) / 2;
+      var inView = ["x", "y", "z"].every(function (k) {
+        projTmp.copy(axisTips[k]).multiplyScalar(mid).project(camera);
+        return projTmp.z < 1 &&
           Math.abs(projTmp.x) <= 0.90 && Math.abs(projTmp.y) <= 0.86;
-        if (inView) lo = mid; else hi = mid;
-      }
-      if (axisArrows[k]) {
-        var len = Math.max(lo, 0.02) * tip.length() * 0.96;
-        axisArrows[k].setLength(len, len * 0.05, len * 0.028);
-      }
+      });
+      if (inView) lo = mid; else hi = mid;
+    }
+    var len = Math.max(lo, 0.02) * axisFullLen;
+    ["x", "y", "z"].forEach(function (k) {
+      if (axisArrows[k]) axisArrows[k].setLength(len);
+    });
+    ["x", "y", "z"].forEach(function (k) {
       var el = axLabelEls[k];
       if (!labelsG.visible) { el.style.display = "none"; return; }
-      projTmp.copy(tip).multiplyScalar(lo).project(camera);
+      projTmp.copy(axisTips[k]).multiplyScalar(lo).project(camera);
       el.style.display = "block";
       el.style.left = ((projTmp.x + 1) / 2 * w) + "px";
       el.style.top = ((1 - projTmp.y) / 2 * h) + "px";
@@ -166,11 +171,11 @@
     pts.forEach(function (p) { a.push(p.x, p.y, p.z); });
     return a;
   }
-  // dash 传 {dashSize, gapSize} 则为虚线
-  function fatLine(pts, color, dash) {
+  // dash 传 {dashSize, gapSize} 则为虚线；width 可覆盖全局线宽
+  function fatLine(pts, color, dash, width) {
     var geo = new THREE.LineGeometry();
     geo.setPositions(flatPts(pts));
-    var params = { color: color, linewidth: lineWidthPx, dashed: !!dash };
+    var params = { color: color, linewidth: width || lineWidthPx, dashed: !!dash };
     if (dash) { params.dashSize = dash.dashSize; params.gapSize = dash.gapSize; }
     var line = new THREE.Line2(geo, regMat(new THREE.LineMaterial(params)));
     if (dash) line.computeLineDistances();
@@ -185,10 +190,12 @@
 
   // 宽线坐标轴箭头：宽线轴杆（单位长，按 dir 缩放）+ 圆锥头
   // setLength(len) 与 ArrowHelper 用法一致，供每帧随视图伸缩
+  var AX_COLOR = 0x5b7cb8;      // 坐标轴统一冷灰蓝，三轴同色以识别为一个坐标系
+  var AX_LW = 1.5;              // 轴身比轨道线细一档，弱化视觉权重
   function fatArrow(dir, color) {
     var g = new THREE.Group();
     var V0 = new THREE.Vector3();
-    g.add(fatLine([V0, dir.clone()], color));
+    g.add(fatLine([V0, dir.clone()], color, null, AX_LW));
     var coneGeo = new THREE.ConeGeometry(0.5, 1, 16);
     coneGeo.translate(0, 0.5, 0); // 底面在原点，顶点指向 +1
     var cone = new THREE.Mesh(coneGeo, new THREE.MeshBasicMaterial({ color: color }));
@@ -197,7 +204,7 @@
     var shaft = g.children[0];
     g.setLength = function (len) {
       shaft.scale.set(dir.x ? len : 1, dir.y ? len : 1, dir.z ? len : 1);
-      var h = len * 0.05, w = len * 0.028;
+      var h = len * 0.042, w = len * 0.022;
       cone.scale.set(w, h, w);
       cone.position.copy(dir).multiplyScalar(len - h);
     };
@@ -372,20 +379,22 @@
           side: THREE.DoubleSide, depthWrite: false }));
     planesG.add(refDisc);
 
-    // 坐标轴（X/Z 箭头长度随视图动态调整，见 updateOverlayLabels）
+    // 坐标轴（三轴等长，统一按视图动态裁剪，见 updateOverlayLabels）
     var axL = sceneR * 1.06;
-    axisArrows.x = fatArrow(new THREE.Vector3(1, 0, 0), 0xff5252);
+    axisFullLen = axL;
+    axisArrows.x = fatArrow(new THREE.Vector3(1, 0, 0), AX_COLOR);
     axisArrows.x.setLength(axL);
     dyn.add(axisArrows.x);
-    var axY = fatArrow(new THREE.Vector3(0, 1, 0), 0x4a6a9f);
-    axY.setLength(axL);
-    dyn.add(axY);
-    axisArrows.z = fatArrow(new THREE.Vector3(0, 0, 1), 0x448aff);
+    axisArrows.y = fatArrow(new THREE.Vector3(0, 1, 0), AX_COLOR);
+    axisArrows.y.setLength(axL);
+    dyn.add(axisArrows.y);
+    axisArrows.z = fatArrow(new THREE.Vector3(0, 0, 1), AX_COLOR);
     axisArrows.z.setLength(axL);
     dyn.add(axisArrows.z);
 
     // 轴端标签改为 HTML 覆盖层，每帧投影定位（见 updateOverlayLabels）
     axisTips.x.set(axL * 1.1, 0, 0);
+    axisTips.y.set(0, axL * 1.1, 0);
     axisTips.z.set(0, 0, axL * 1.08);
 
     // 轨道椭圆
