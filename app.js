@@ -98,7 +98,8 @@
   var elObjs = { a: [], e: [], i: [], Om: [], w: [] };
 
   // 每帧更新覆盖层标签：
-  // 轴标签沿轴二分寻找"最远仍落在视口内"的点钉在该处，箭头同步伸缩；
+  // 轴标签沿轴二分寻找"最远仍落在视口内"的点钉在该处；
+  // 坐标轴保持固定世界长度，避免缩放视角时 Ω 弧与 +X 轴断开。
   // 角度符号直接投影到各自弧线的中点位置
   function updateOverlayLabels() {
     var w = container.clientWidth, h = container.clientHeight;
@@ -113,10 +114,6 @@
       });
       if (inView) lo = mid; else hi = mid;
     }
-    var len = Math.max(lo, 0.02) * axisFullLen;
-    ["x", "y", "z"].forEach(function (k) {
-      if (axisArrows[k]) axisArrows[k].setLength(len);
-    });
     ["x", "y", "z"].forEach(function (k) {
       var el = axLabelEls[k];
       if (!labelsG.visible) { el.style.display = "none"; return; }
