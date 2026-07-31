@@ -251,17 +251,9 @@
 
   // ---------- 静态物件（只建一次） ----------
   (function buildPersistent() {
-    var earthMat = new THREE.MeshPhongMaterial({ color: 0x2f6fd0, shininess: 12 });
-    if (typeof EARTH_TEX_URL !== "undefined") {
-      earthMat.color.set(0xffffff);
-      new THREE.TextureLoader().load(EARTH_TEX_URL, function (tex) {
-        earthMat.map = tex;
-        earthMat.needsUpdate = true;
-      });
-    }
     var earth = new THREE.Mesh(
-      new THREE.SphereGeometry(RE, 48, 32), earthMat);
-    // SphereGeometry 的极轴在本地 +Y，旋转 90° 让贴图北极对准场景 +Z（北极轴）
+      new THREE.SphereGeometry(RE, 48, 32),
+      new THREE.MeshPhongMaterial({ color: 0x2f6fd0, shininess: 12 }));
     earth.rotation.x = Math.PI / 2;
     scene.add(earth);
     var wire = new THREE.Mesh(
