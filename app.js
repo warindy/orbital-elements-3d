@@ -39,6 +39,25 @@
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
 
+  // 左侧控制面板占据约 (16 + 348 + 16)px，三维主体应在该面板右侧的剩余可视区域居中，
+  // 而非按整个画布居中。用 setViewOffset 把投影轴向左平移面板宽度的一半，
+  // 使原点(地心)落在右侧区域的中心。
+  function panelOffset() {
+    var p = document.getElementById("panel");
+    if (!p) return 0;
+    var r = p.getBoundingClientRect();
+    return r.right + 16; // 面板右边缘 + 右侧 16px 间距
+  }
+  function applyViewOffset() {
+    var w = container.clientWidth, h = container.clientHeight;
+    var left = panelOffset();
+    if (left <= 0 || left >= w) { camera.clearViewOffset(); return; }
+    // visible 中心在 left + (w - left) / 2 = (w + left) / 2
+    // 相对画布中心 (w/2) 偏右 (left/2) → offsetX = -left/2 使内容右移
+    camera.setViewOffset(w, h, -left / 2, 0, w, h);
+  }
+  applyViewOffset();
+
   scene.add(new THREE.AmbientLight(0xffffff, 0.85));
   var sun = new THREE.DirectionalLight(0xffffff, 0.6);
   sun.position.set(1, -1, 0.8);
@@ -666,6 +685,7 @@
     fatMats.forEach(function (m) {
       m.resolution.set(container.clientWidth, container.clientHeight);
     });
+    applyViewOffset();
   });
 
   // 启动
