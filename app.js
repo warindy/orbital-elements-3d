@@ -335,23 +335,21 @@
     nuObjs.rLine.material.gapSize = visualSize * 0.029;
     nuObjs.rLine.visible = elVis.nu;
 
-    // ν 弧线
+    // ν 弧线（轨道平面内，从近地点方向到卫星方向；半径与 ω 弧一致）
     var arcVis = arcsG.visible && elVis.nu && nuRad > 0.0002;
     nuObjs.nuArc.visible = arcVis;
     if (arcVis) {
+      var rAngle = Math.max(visualSize * 0.44, RE * 1.15);
       var seg = Math.max(8, Math.round(nuRad / (Math.PI * 2) * 96));
-      var v0 = B.P.clone().normalize()
-        .multiplyScalar(Math.max(visualSize * 0.31, RE * 1.02));
+      var v0 = B.P.clone().normalize().multiplyScalar(rAngle);
       var pts = [];
       for (var s = 0; s <= seg; s++)
         pts.push(v0.clone().applyAxisAngle(B.W, nuRad * s / seg));
       refatLine(nuObjs.nuArc, pts, false);
-    }
 
-    // ν 标签锚点（HTML 覆盖层，位置在 ν 弧线中点外侧）
-    if (arcVis) {
+      // ν 标签锚点（HTML 覆盖层，位置在 ν 弧线中点外侧）
       symAnchors.nu = B.P.clone().applyAxisAngle(B.W, nuRad / 2)
-        .multiplyScalar(Math.max(visualSize * 0.38, RE * 1.16));
+        .multiplyScalar(rAngle * 1.25);
     } else {
       symAnchors.nu = null;
     }
@@ -524,12 +522,14 @@
       symAnchors.i = vRef.clone().applyAxisAngle(B.node, els.i * D2R / 2)
         .multiplyScalar(Math.max(visualSize * 0.72, RE * 1.47));
     }
+    // ω 弧（轨道平面内，从升交点方向到近地点方向）
+    var rAngle = Math.max(visualSize * 0.44, RE * 1.15);
     if (els.w > 0.01) {
       var arcW = arcLine(new THREE.Vector3(), B.W, B.node,
-        els.w * D2R, Math.max(visualSize * 0.44, RE * 1.15), COLORS.w);
+        els.w * D2R, rAngle, COLORS.w);
       arcsG.add(arcW); elObjs.w.push(arcW);
       symAnchors.w = B.node.clone().applyAxisAngle(B.W, els.w * D2R / 2)
-        .multiplyScalar(Math.max(visualSize * 0.54, RE * 1.30));
+        .multiplyScalar(rAngle * 1.25);
     }
 
     // 重建 ν 相关物件（因为视觉缩放基准可能变了），并应用各根数显隐状态
