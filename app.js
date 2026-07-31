@@ -98,26 +98,19 @@
   var elObjs = { a: [], e: [], i: [], Om: [], w: [] };
 
   // 每帧更新覆盖层标签：
-  // 轴标签沿轴二分寻找"最远仍落在视口内"的点钉在该处；
+  // 轴标签直接钉在坐标轴末端；若末端在相机后方或完全超出视口则隐藏。
   // 坐标轴保持固定世界长度，避免缩放视角时 Ω 弧与 +X 轴断开。
   // 角度符号直接投影到各自弧线的中点位置
   function updateOverlayLabels() {
     var w = container.clientWidth, h = container.clientHeight;
-    // 三轴用同一个缩放比例，保证等长：取各轴"最远仍落在视口内"比例的最小值
-    var lo = 0, hi = 1;
-    for (var it = 0; it < 24; it++) {
-      var mid = (lo + hi) / 2;
-      var inView = ["x", "y", "z"].every(function (k) {
-        projTmp.copy(axisTips[k]).multiplyScalar(mid).project(camera);
-        return projTmp.z < 1 &&
-          Math.abs(projTmp.x) <= 0.90 && Math.abs(projTmp.y) <= 0.86;
-      });
-      if (inView) lo = mid; else hi = mid;
-    }
     ["x", "y", "z"].forEach(function (k) {
       var el = axLabelEls[k];
       if (!labelsG.visible) { el.style.display = "none"; return; }
-      projTmp.copy(axisTips[k]).multiplyScalar(lo).project(camera);
+      projTmp.copy(axisTips[k]).project(camera);
+      if (projTmp.z > 1 ||
+          Math.abs(projTmp.x) > 0.92 || Math.abs(projTmp.y) > 0.88) {
+        el.style.display = "none"; return;
+      }
       el.style.display = "block";
       el.style.left = ((projTmp.x + 1) / 2 * w) + "px";
       el.style.top = ((1 - projTmp.y) / 2 * h) + "px";
