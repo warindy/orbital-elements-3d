@@ -1,7 +1,9 @@
-/* 轨道六根数 交互式 3D 演示 v2
+/* 轨道六根数 交互式 3D 演示 v3
  * 坐标系：惯性系，原点在地心
  *   +X → 春分点方向(♈)，+Z → 北极，XY 平面 = 参考面(赤道面)
  * 单位：km
+ * 平面可视化：赤道面 = 固定半径圆盘 + 轮廓环 + 赤道亮环（地球赤道的延展）
+ *            轨道面 = 同心圆盘(包住轨道) + 轮廓环 + 极网格；i 角附二面角楔形
  */
 (function () {
   "use strict";
@@ -66,9 +68,10 @@
   var dyn = new THREE.Group();
   var nuG = new THREE.Group();
   var arcsG = new THREE.Group();
-  var planesG = new THREE.Group();
+  var eqPlaneG = new THREE.Group();   // 赤道面（参考面）相关对象
+  var obPlaneG = new THREE.Group();   // 轨道面相关对象
   var labelsG = new THREE.Group();
-  dyn.add(arcsG); dyn.add(planesG); dyn.add(labelsG);
+  dyn.add(arcsG); dyn.add(eqPlaneG); dyn.add(obPlaneG); dyn.add(labelsG);
   scene.add(dyn); scene.add(nuG);
 
   // HTML 覆盖层标签：世界坐标锚点 + 对应 DOM 元素
@@ -177,7 +180,11 @@
     geo.setPositions(flatPts(pts));
     var params = { color: color, linewidth: width || lineWidthPx, dashed: !!dash };
     if (dash) { params.dashSize = dash.dashSize; params.gapSize = dash.gapSize; }
-    var line = new THREE.Line2(geo, regMat(new THREE.LineMaterial(params)));
+    var mat = regMat(new THREE.LineMaterial(params));
+    // r128 的 LineMaterial 构造时传 dashed:true 不会设 USE_DASH define，
+    // 导致虚线退化成实线；这里显式补上 define。
+    if (dash) mat.defines.USE_DASH = '';
+    var line = new THREE.Line2(geo, mat);
     if (dash) line.computeLineDistances();
     return line;
   }
@@ -218,6 +225,18 @@
     for (var s = 0; s <= seg; s++)
       pts.push(v0.clone().applyAxisAngle(axis, angleRad * s / seg).add(center));
     return fatLine(pts, color);
+  }
+
+  // 圆周采样：center 为圆心，baseU/baseV（正交单位向量）张成圆所在平面
+  function circlePts(center, baseU, baseV, radius, seg) {
+    var p = [];
+    for (var s = 0; s <= seg; s++) {
+      var t = s / seg * Math.PI * 2;
+      p.push(center.clone()
+        .addScaledVector(baseU, radius * Math.cos(t))
+        .addScaledVector(baseV, radius * Math.sin(t)));
+    }
+    return p;
   }
 
   // ---------- 轨道力学 ----------
@@ -352,11 +371,12 @@
   function buildStatic() {
     // 清空三个常驻子组的内容（组本身保留，不销毁几何后残留在场景里）
     clearGroup(arcsG);
-    clearGroup(planesG);
+    clearGroup(eqPlaneG);
+    clearGroup(obPlaneG);
     clearGroup(labelsG);
     fatMats = []; // 宽线材质随场景重建，旧材质引用一并丢弃
-    // 清空 dyn 的直接子对象（箭头、轨道线、交点线、标记等），但保留三个子组
-    var keep = [arcsG, planesG, labelsG];
+    // 清空 dyn 的直接子对象（箭头、轨道线、交点线、标记等），但保留常驻子组
+    var keep = [arcsG, eqPlaneG, obPlaneG, labelsG];
     for (var j = dyn.children.length - 1; j >= 0; j--) {
       var c = dyn.children[j];
       if (keep.indexOf(c) < 0) { dyn.remove(c); disposeObj(c); }
@@ -367,17 +387,27 @@
     markerSize = Math.max(visualSize, sceneR * 0.325);
     elObjs = { a: [], e: [], i: [], Om: [], w: [] };
 
-    // 参考面（赤道面）——与地球绑定，不随半长轴 a 缩放
-    var refR = RE * 2.4;
-    var grid = new THREE.PolarGridHelper(refR, 16, 6, 64, 0x3a4d7d, 0x253457);
-    grid.rotation.x = Math.PI / 2;
-    planesG.add(grid);
+    // ---- 参考面（赤道面）：画成“地球赤道的延展” ----
+    // 固定半径的透明钢蓝圆盘 + 轮廓环 + 赤道亮环。
+    // 平面本身无限延伸，圆盘只是可视化窗口；赤道面固定而小、轨道面半径包住轨道，
+    // 两面同心（地心）保证其交线（节点线）恰为两圆的公共弦，几何关系干净。
+    var X = new THREE.Vector3(1, 0, 0);
+    var Y = new THREE.Vector3(0, 1, 0);
+    var Z = new THREE.Vector3(0, 0, 1);
+    var V0 = new THREE.Vector3();
+    var eqR = Math.max(RE * 2.4, els.a * (1 + els.e) * 1.06);
+
     var refDisc = new THREE.Mesh(
-      new THREE.CircleGeometry(refR, 96),
+      new THREE.CircleGeometry(eqR, 96),
       new THREE.MeshBasicMaterial(
-        { color: 0x3350a0, transparent: true, opacity: 0.06,
+        { color: 0x4a6fae, transparent: true, opacity: 0.13,
           side: THREE.DoubleSide, depthWrite: false }));
-    planesG.add(refDisc);
+    refDisc.renderOrder = -3; // 透明 pass 中最先画，压在轨道面之下
+    eqPlaneG.add(refDisc);
+
+    // 赤道面轮廓环 + 地球赤道亮环（锚定“赤道面 = 赤道的延展”这一概念）
+    eqPlaneG.add(fatLine(circlePts(V0, X, Y, eqR, 128), 0x7ea4e8, null, 1.5));
+    eqPlaneG.add(fatLine(circlePts(V0, X, Y, RE * 1.01, 96), 0x9fc0ff, null, 2));
 
     // 坐标轴（三轴等长，统一按视图动态裁剪，见 updateOverlayLabels）
     var axL = sceneR * 1.06;
@@ -403,22 +433,55 @@
     var orbLine = fatLine(pts, COLORS.a);
     dyn.add(orbLine); elObjs.a.push(orbLine);
 
-    // 轨道面半透明圆盘
-    var ellCenter = B.P.clone().multiplyScalar(-els.a * els.e);
+    // ---- 轨道面：同心（地心）圆盘，与赤道面同径 ----
+    // 数学上轨道面必过地心（焦点），圆心放地心而非椭圆中心；
+    // 与赤道面共心同径，两面交线 = 节点线，避免偏心/异径圆盘造成的几何误导。
+    var obR = eqR;
+    // 轨道面用低饱和深青灰，与亮青轨道线拉开层次：面退背景、线浮其上
+    var obPlaneCol = 0x2c4a55;
     var orbDisc = new THREE.Mesh(
-      new THREE.CircleGeometry(els.a * (1 + els.e) * 1.06, 96),
+      new THREE.CircleGeometry(obR, 96),
       new THREE.MeshBasicMaterial(
-        { color: 0x4dd0e1, transparent: true, opacity: 0.055,
+        { color: obPlaneCol, transparent: true, opacity: 0.10,
           side: THREE.DoubleSide, depthWrite: false }));
-    orbDisc.position.copy(ellCenter);
-    orbDisc.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), B.W);
-    planesG.add(orbDisc); elObjs.a.push(orbDisc);
+    orbDisc.renderOrder = -2;
+    orbDisc.quaternion.setFromUnitVectors(Z, B.W);
+    obPlaneG.add(orbDisc); elObjs.a.push(orbDisc);
+
+    // 轨道面轮廓环（暗一档，避免与亮青轨道线混淆）
+    var orbRim = fatLine(circlePts(V0, B.P, B.Q, obR, 128), 0x3a6a78, null, 1.5);
+    obPlaneG.add(orbRim); elObjs.a.push(orbRim);
+
+    // 轨道面极网格：每 30° 一条径向线 + 两圈同心圆（单次绘制的细线）。
+    // 网格的透视变形是判断平面空间姿态最强的视觉线索。
+    var gridPts = [];
+    for (var gk = 0; gk < 12; gk++) {
+      var gt = gk * Math.PI / 6;
+      gridPts.push(V0.clone(), V0.clone()
+        .addScaledVector(B.P, obR * Math.cos(gt))
+        .addScaledVector(B.Q, obR * Math.sin(gt)));
+    }
+    [obR / 3, obR * 2 / 3].forEach(function (gr) {
+      var cp = circlePts(V0, B.P, B.Q, gr, 96);
+      for (var gs = 0; gs < cp.length - 1; gs++) gridPts.push(cp[gs], cp[gs + 1]);
+    });
+    var orbGrid = new THREE.LineSegments(
+      new THREE.BufferGeometry().setFromPoints(gridPts),
+      new THREE.LineBasicMaterial(
+        { color: obPlaneCol, transparent: true, opacity: 0.14,
+          depthWrite: false }));
+    orbGrid.renderOrder = -1;
+    obPlaneG.add(orbGrid); elObjs.a.push(orbGrid);
 
     // 交点线
-    var nlPts = [B.node.clone().multiplyScalar(-sceneR),
-                 B.node.clone().multiplyScalar(sceneR)];
+    // 交点线：仅延伸到两圆盘边缘（= eqR），并按线长比例取 dash 尺寸，
+    // 保证虚线段数稳定、不被长线拉成实线
+    var nlExt = eqR;
+    var nlPts = [B.node.clone().multiplyScalar(-nlExt),
+                 B.node.clone().multiplyScalar(nlExt)];
+    var nlDash = nlExt * 0.06, nlGap = nlExt * 0.045;
     var nodeLine = fatLine(nlPts, 0x8ea2c9,
-      { dashSize: visualSize * 0.055, gapSize: visualSize * 0.040 });
+      { dashSize: nlDash, gapSize: nlGap });
     dyn.add(nodeLine); elObjs.Om.push(nodeLine);
 
     // 升交点标记
@@ -447,7 +510,6 @@
     dyn.add(perLine); elObjs.e.push(perLine);
 
     // ---- 角度弧线（符号标签为 HTML 覆盖层，这里只记录锚点） ----
-    var Z = new THREE.Vector3(0, 0, 1);
     symAnchors.Om = symAnchors.i = symAnchors.w = null;
 
     if (els.Om > 0.01) {
@@ -461,9 +523,27 @@
     }
     if (els.i > 0.01) {
       var vRef = new THREE.Vector3().crossVectors(Z, B.node);
+      var rI = Math.max(visualSize * 0.59, RE * 1.30);
       var arcI = arcLine(new THREE.Vector3(), B.node, vRef,
-        els.i * D2R, Math.max(visualSize * 0.59, RE * 1.30), COLORS.i);
+        els.i * D2R, rI, COLORS.i);
       arcsG.add(arcI); elObjs.i.push(arcI);
+      // 二面角楔形：i 弧线内侧的半透明扇面（升交点垂线方向、从赤道面扫到轨道面），
+      // 让两面夹角有“面”的依托，而不只是一根悬空的弧
+      var wSeg = Math.max(10, Math.round(els.i / 180 * 40));
+      var fan = [];
+      var vI0 = vRef.clone().normalize().multiplyScalar(rI * 0.985);
+      for (var ws = 0; ws < wSeg; ws++) {
+        fan.push(new THREE.Vector3(),
+          vI0.clone().applyAxisAngle(B.node, els.i * D2R * ws / wSeg),
+          vI0.clone().applyAxisAngle(B.node, els.i * D2R * (ws + 1) / wSeg));
+      }
+      var wedge = new THREE.Mesh(
+        new THREE.BufferGeometry().setFromPoints(fan),
+        new THREE.MeshBasicMaterial(
+          { color: COLORS.i, transparent: true, opacity: 0.15,
+            side: THREE.DoubleSide, depthWrite: false }));
+      wedge.renderOrder = -1;
+      arcsG.add(wedge); elObjs.i.push(wedge);
       symAnchors.i = vRef.clone().applyAxisAngle(B.node, els.i * D2R / 2)
         .multiplyScalar(Math.max(visualSize * 0.72, RE * 1.47));
     }
@@ -627,8 +707,11 @@
     arcsG.visible = ev.target.checked;
     refreshNu();
   });
-  document.getElementById("c-planes").addEventListener("change", function (ev) {
-    planesG.visible = ev.target.checked;
+  document.getElementById("c-eqplane").addEventListener("change", function (ev) {
+    eqPlaneG.visible = ev.target.checked;
+  });
+  document.getElementById("c-obplane").addEventListener("change", function (ev) {
+    obPlaneG.visible = ev.target.checked;
   });
   document.getElementById("c-labels").addEventListener("change", function (ev) {
     labelsG.visible = ev.target.checked;
