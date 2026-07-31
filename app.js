@@ -69,8 +69,7 @@
   var nuG = new THREE.Group();
   var arcsG = new THREE.Group();
   var eqPlaneG = new THREE.Group();   // 赤道面（参考面）相关对象
-  var obPlaneG = new THREE.Group();   // 轨道面相关对象
-  obPlaneG.visible = false;             // 默认不显示轨道面
+  var obPlaneG = new THREE.Group();   // 轨道面相关对象（现为轨道填充替代，保留空组）
   var labelsG = new THREE.Group();
   dyn.add(arcsG); dyn.add(eqPlaneG); dyn.add(obPlaneG); dyn.add(labelsG);
   scene.add(dyn); scene.add(nuG);
@@ -431,45 +430,29 @@
     var orbLine = fatLine(pts, COLORS.a);
     dyn.add(orbLine); elObjs.a.push(orbLine);
 
-    // ---- 轨道面：同心（地心）圆盘，与赤道面同径 ----
-    // 数学上轨道面必过地心（焦点），圆心放地心而非椭圆中心；
-    // 与赤道面共心同径，两面交线 = 节点线，避免偏心/异径圆盘造成的几何误导。
-    var obR = eqR;
-    // 轨道面用低饱和深青灰，与亮青轨道线拉开层次：面退背景、线浮其上
-    var obPlaneCol = 0x2c4a55;
-    var orbDisc = new THREE.Mesh(
-      new THREE.CircleGeometry(obR, 96),
-      new THREE.MeshBasicMaterial(
-        { color: obPlaneCol, transparent: true, opacity: 0.10,
-          side: THREE.DoubleSide, depthWrite: false }));
-    orbDisc.renderOrder = -2;
-    orbDisc.quaternion.setFromUnitVectors(Z, B.W);
-    obPlaneG.add(orbDisc); elObjs.a.push(orbDisc);
-
-    // 轨道面轮廓环（暗一档，避免与亮青轨道线混淆）
-    var orbRim = fatLine(circlePts(V0, B.P, B.Q, obR, 128), 0x3a6a78, null, 1.5);
-    obPlaneG.add(orbRim); elObjs.a.push(orbRim);
-
-    // 轨道面极网格：每 30° 一条径向线 + 两圈同心圆（单次绘制的细线）。
-    // 网格的透视变形是判断平面空间姿态最强的视觉线索。
-    var gridPts = [];
-    for (var gk = 0; gk < 12; gk++) {
-      var gt = gk * Math.PI / 6;
-      gridPts.push(V0.clone(), V0.clone()
-        .addScaledVector(B.P, obR * Math.cos(gt))
-        .addScaledVector(B.Q, obR * Math.sin(gt)));
+    // 轨道填充：用轨道平面局部坐标 (P,Q) 绘制椭圆，再变换到世界坐标系，
+    // 保证填充区域与轨道线完全重合
+    var orbShape = new THREE.Shape();
+    for (var si = 0; si <= 360; si++) {
+      var nu = si * D2R;
+      var r = radiusAt(nu);
+      var lx = r * Math.cos(nu);
+      var ly = r * Math.sin(nu);
+      if (si === 0) orbShape.moveTo(lx, ly);
+      else orbShape.lineTo(lx, ly);
     }
-    [obR / 3, obR * 2 / 3].forEach(function (gr) {
-      var cp = circlePts(V0, B.P, B.Q, gr, 96);
-      for (var gs = 0; gs < cp.length - 1; gs++) gridPts.push(cp[gs], cp[gs + 1]);
-    });
-    var orbGrid = new THREE.LineSegments(
-      new THREE.BufferGeometry().setFromPoints(gridPts),
-      new THREE.LineBasicMaterial(
-        { color: obPlaneCol, transparent: true, opacity: 0.14,
-          depthWrite: false }));
-    orbGrid.renderOrder = -1;
-    obPlaneG.add(orbGrid); elObjs.a.push(orbGrid);
+    var orbFill = new THREE.Mesh(
+      new THREE.ShapeGeometry(orbShape, 64),
+      new THREE.MeshBasicMaterial(
+        { color: obPlaneCol, transparent: true, opacity: 0.18,
+          side: THREE.DoubleSide, depthWrite: false }));
+    var orbBasis = new THREE.Matrix4().makeBasis(B.P, B.Q, B.W);
+    orbFill.setRotationFromMatrix(orbBasis);
+    orbFill.renderOrder = -1;
+    dyn.add(orbFill); elObjs.a.push(orbFill);
+
+    // ---- 原独立轨道面已移除：改由轨道椭圆填充同时表示轨道区域与轨道面 ----
+    var obPlaneCol = 0x2c4a55;
 
     // 交点线：端点取轨道与赤道面的实际交点（升交点 / 降交点），
     // 不再延伸到圆盘边缘，避免节点线比轨道本身还长
@@ -710,9 +693,6 @@
   });
   document.getElementById("c-eqplane").addEventListener("change", function (ev) {
     eqPlaneG.visible = ev.target.checked;
-  });
-  document.getElementById("c-obplane").addEventListener("change", function (ev) {
-    obPlaneG.visible = ev.target.checked;
   });
   document.getElementById("c-labels").addEventListener("change", function (ev) {
     labelsG.visible = ev.target.checked;
