@@ -471,13 +471,16 @@
     orbGrid.renderOrder = -1;
     obPlaneG.add(orbGrid); elObjs.a.push(orbGrid);
 
-    // 交点线
-    // 交点线：仅延伸到两圆盘边缘（= eqR），并按线长比例取 dash 尺寸，
-    // 保证虚线段数稳定、不被长线拉成实线
-    var nlExt = eqR;
-    var nlPts = [B.node.clone().multiplyScalar(-nlExt),
-                 B.node.clone().multiplyScalar(nlExt)];
-    var nlDash = nlExt * 0.06, nlGap = nlExt * 0.045;
+    // 交点线：端点取轨道与赤道面的实际交点（升交点 / 降交点），
+    // 不再延伸到圆盘边缘，避免节点线比轨道本身还长
+    var nuAsc = -els.w * D2R;
+    var nuDes = Math.PI - els.w * D2R;
+    var rAsc = radiusAt(nuAsc);
+    var rDes = radiusAt(nuDes);
+    var nlPts = [B.node.clone().multiplyScalar(rAsc),
+                 B.node.clone().multiplyScalar(-rDes)];
+    var nlLen = rAsc + rDes;
+    var nlDash = nlLen * 0.055, nlGap = nlLen * 0.04;
     var nodeLine = fatLine(nlPts, 0x8ea2c9,
       { dashSize: nlDash, gapSize: nlGap });
     dyn.add(nodeLine); elObjs.Om.push(nodeLine);
