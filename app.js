@@ -70,6 +70,7 @@
   var arcsG = new THREE.Group();
   var eqPlaneG = new THREE.Group();   // 赤道面（参考面）相关对象
   var obPlaneG = new THREE.Group();   // 轨道面相关对象
+  obPlaneG.visible = false;             // 默认不显示轨道面
   var labelsG = new THREE.Group();
   dyn.add(arcsG); dyn.add(eqPlaneG); dyn.add(obPlaneG); dyn.add(labelsG);
   scene.add(dyn); scene.add(nuG);
