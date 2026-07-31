@@ -71,6 +71,73 @@
   dyn.add(arcsG); dyn.add(planesG); dyn.add(labelsG);
   scene.add(dyn); scene.add(nuG);
 
+  // HTML 覆盖层标签：世界坐标锚点 + 对应 DOM 元素
+  var axisTips = { x: new THREE.Vector3(), z: new THREE.Vector3() };
+  var axisArrows = {};
+  var axLabelEls = {
+    x: document.getElementById("ax-x"),
+    z: document.getElementById("ax-z")
+  };
+  // 角度符号（Ω/i/ω/ν）锚点，null 表示当前不显示
+  var symAnchors = { Om: null, i: null, w: null, nu: null };
+  var symEls = {
+    Om: document.getElementById("el-Om"),
+    i: document.getElementById("el-i"),
+    w: document.getElementById("el-w"),
+    nu: document.getElementById("el-nu")
+  };
+  var projTmp = new THREE.Vector3();
+
+  // 六根数显示/隐藏状态（点击左侧面板标题行切换）与对应的场景对象
+  var elVis = { a: true, e: true, i: true, Om: true, w: true, nu: true };
+  var elObjs = { a: [], e: [], i: [], Om: [], w: [] };
+
+  // 每帧更新覆盖层标签：
+  // 轴标签沿轴二分寻找"最远仍落在视口内"的点钉在该处，箭头同步伸缩；
+  // 角度符号直接投影到各自弧线的中点位置
+  function updateOverlayLabels() {
+    var w = container.clientWidth, h = container.clientHeight;
+    ["x", "z"].forEach(function (k) {
+      var tip = axisTips[k], lo = 0, hi = 1;
+      for (var it = 0; it < 24; it++) {
+        var mid = (lo + hi) / 2;
+        projTmp.copy(tip).multiplyScalar(mid).project(camera);
+        var inView = projTmp.z < 1 &&
+          Math.abs(projTmp.x) <= 0.90 && Math.abs(projTmp.y) <= 0.86;
+        if (inView) lo = mid; else hi = mid;
+      }
+      if (axisArrows[k]) {
+        var len = Math.max(lo, 0.02) * tip.length() * 0.96;
+        axisArrows[k].setLength(len, len * 0.05, len * 0.028);
+      }
+      var el = axLabelEls[k];
+      if (!labelsG.visible) { el.style.display = "none"; return; }
+      projTmp.copy(tip).multiplyScalar(lo).project(camera);
+      el.style.display = "block";
+      el.style.left = ((projTmp.x + 1) / 2 * w) + "px";
+      el.style.top = ((1 - projTmp.y) / 2 * h) + "px";
+    });
+    ["Om", "i", "w", "nu"].forEach(function (k) {
+      var el = symEls[k], a = symAnchors[k];
+      if (!a || !labelsG.visible || !arcsG.visible || !elVis[k]) {
+        el.style.display = "none"; return;
+      }
+      projTmp.copy(a).project(camera);
+      if (projTmp.z > 1) { el.style.display = "none"; return; }
+      // 轻微钳制在视口内，避免贴近边缘时标签被裁掉一半
+      var cx = Math.max(-0.96, Math.min(0.96, projTmp.x));
+      var cy = Math.max(-0.92, Math.min(0.92, projTmp.y));
+      el.style.display = "block";
+      el.style.left = ((cx + 1) / 2 * w) + "px";
+      el.style.top = ((1 - cy) / 2 * h) + "px";
+    });
+    // 打开的符号说明跟随符号移动；符号被隐藏时自动关闭
+    if (openSym) {
+      if (symEls[openSym].style.display === "none") hideSymTip();
+      else positionSymTip();
+    }
+  }
+
   // ---------- 工具 ----------
   function disposeObj(o) {
     o.traverse(function (c) {
@@ -85,34 +152,56 @@
     while (g.children.length) { var c = g.children[0]; g.remove(c); disposeObj(c); }
   }
 
-  var labelScaleWorld = 50;
-  var FONT = "600 {sz}px 'Microsoft YaHei', 'PingFang SC', system-ui, sans-serif";
+  // ---------- 宽线（Line2，linewidth 单位 px，普通 Line 的线宽在浏览器中无效） ----------
+  var fatMats = [];      // 所有 LineMaterial，便于统一调宽/更新分辨率
+  var lineWidthPx = 2;
 
-  function makeLabel(text, colorHex, big) {
-    var fs = big ? 52 : 44;
-    var c = document.createElement("canvas");
-    var ctx = c.getContext("2d");
-    ctx.font = FONT.replace("{sz}", fs);
-    var w = Math.ceil(ctx.measureText(text).width);
-    c.width = w + 28; c.height = fs + 26;
-    ctx = c.getContext("2d");
-    ctx.font = FONT.replace("{sz}", fs);
-    ctx.textBaseline = "middle";
-    ctx.fillStyle = colorHex;
-    ctx.fillText(text, 14, c.height / 2);
-    var tex = new THREE.CanvasTexture(c);
-    tex.minFilter = THREE.LinearFilter;
-    var sp = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: tex, transparent: true, depthTest: false
-    }));
-    sp.renderOrder = 999;
-    sp._cw = c.width; sp._ch = c.height;
-    sp.scale.set(c.width * labelScaleWorld, c.height * labelScaleWorld, 1);
-    return sp;
+  function regMat(m) {
+    m.resolution.set(container.clientWidth, container.clientHeight);
+    fatMats.push(m);
+    return m;
   }
-  function updateSpriteScale(sp, big) {
-    var k = labelScaleWorld * (big ? 1.15 : 1);
-    sp.scale.set(sp._cw * k, sp._ch * k, 1);
+  function flatPts(pts) {
+    var a = [];
+    pts.forEach(function (p) { a.push(p.x, p.y, p.z); });
+    return a;
+  }
+  // dash 传 {dashSize, gapSize} 则为虚线
+  function fatLine(pts, color, dash) {
+    var geo = new THREE.LineGeometry();
+    geo.setPositions(flatPts(pts));
+    var params = { color: color, linewidth: lineWidthPx, dashed: !!dash };
+    if (dash) { params.dashSize = dash.dashSize; params.gapSize = dash.gapSize; }
+    var line = new THREE.Line2(geo, regMat(new THREE.LineMaterial(params)));
+    if (dash) line.computeLineDistances();
+    return line;
+  }
+  function refatLine(line, pts, dash) { // 重建几何（用于每帧更新的线）
+    line.geometry.dispose();
+    line.geometry = new THREE.LineGeometry();
+    line.geometry.setPositions(flatPts(pts));
+    if (dash) line.computeLineDistances();
+  }
+
+  // 宽线坐标轴箭头：宽线轴杆（单位长，按 dir 缩放）+ 圆锥头
+  // setLength(len) 与 ArrowHelper 用法一致，供每帧随视图伸缩
+  function fatArrow(dir, color) {
+    var g = new THREE.Group();
+    var V0 = new THREE.Vector3();
+    g.add(fatLine([V0, dir.clone()], color));
+    var coneGeo = new THREE.ConeGeometry(0.5, 1, 16);
+    coneGeo.translate(0, 0.5, 0); // 底面在原点，顶点指向 +1
+    var cone = new THREE.Mesh(coneGeo, new THREE.MeshBasicMaterial({ color: color }));
+    cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+    g.add(cone);
+    var shaft = g.children[0];
+    g.setLength = function (len) {
+      shaft.scale.set(dir.x ? len : 1, dir.y ? len : 1, dir.z ? len : 1);
+      var h = len * 0.05, w = len * 0.028;
+      cone.scale.set(w, h, w);
+      cone.position.copy(dir).multiplyScalar(len - h);
+    };
+    return g;
   }
 
   function arcLine(center, axis, startVec, angleRad, radius, color) {
@@ -121,9 +210,7 @@
     var pts = [];
     for (var s = 0; s <= seg; s++)
       pts.push(v0.clone().applyAxisAngle(axis, angleRad * s / seg).add(center));
-    return new THREE.Line(
-      new THREE.BufferGeometry().setFromPoints(pts),
-      new THREE.LineBasicMaterial({ color: color }));
+    return fatLine(pts, color);
   }
 
   // ---------- 轨道力学 ----------
@@ -164,14 +251,25 @@
 
   // ---------- 静态物件（只建一次） ----------
   (function buildPersistent() {
+    var earthMat = new THREE.MeshPhongMaterial({ color: 0x2f6fd0, shininess: 12 });
+    if (typeof EARTH_TEX_URL !== "undefined") {
+      earthMat.color.set(0xffffff);
+      new THREE.TextureLoader().load(EARTH_TEX_URL, function (tex) {
+        earthMat.map = tex;
+        earthMat.needsUpdate = true;
+      });
+    }
     var earth = new THREE.Mesh(
-      new THREE.SphereGeometry(RE, 48, 32),
-      new THREE.MeshPhongMaterial({ color: 0x2f6fd0, shininess: 12 }));
+      new THREE.SphereGeometry(RE, 48, 32), earthMat);
+    // SphereGeometry 的极轴在本地 +Y，旋转 90° 让贴图北极对准场景 +Z（北极轴）
+    earth.rotation.x = Math.PI / 2;
     scene.add(earth);
     var wire = new THREE.Mesh(
       new THREE.SphereGeometry(RE * 1.002, 24, 16),
       new THREE.MeshBasicMaterial(
         { color: 0x7fb3ff, wireframe: true, transparent: true, opacity: 0.12 }));
+    // 与地球一致：网格线汇聚点（极点）对准 ±Z，形成正常的经纬网
+    wire.rotation.x = Math.PI / 2;
     scene.add(wire);
 
     var starGeo = new THREE.BufferGeometry();
@@ -205,20 +303,12 @@
       new THREE.MeshBasicMaterial({ color: 0xfff176 }));
     nuG.add(sat); nuObjs.sat = sat;
 
-    var lbSat = makeLabel("卫星", "#fff176");
-    nuG.add(lbSat); nuObjs.lbSat = lbSat;
-
-    var rLine = new THREE.Line(new THREE.BufferGeometry(),
-      new THREE.LineDashedMaterial(
-        { color: 0x90a4ae, dashSize: 1, gapSize: 1 }));
+    var V0 = new THREE.Vector3();
+    var rLine = fatLine([V0, V0], 0x90a4ae, { dashSize: 1, gapSize: 1 });
     nuG.add(rLine); nuObjs.rLine = rLine;
 
-    var nuArc = new THREE.Line(new THREE.BufferGeometry(),
-      new THREE.LineBasicMaterial({ color: COLORS.nu }));
+    var nuArc = fatLine([V0, V0], COLORS.nu);
     nuG.add(nuArc); nuObjs.nuArc = nuArc;
-
-    var lbNu = makeLabel("ν", "#ff8a80", true);
-    nuG.add(lbNu); nuObjs.lbNu = lbNu;
   }
 
   function refreshNu() {
@@ -226,26 +316,19 @@
     var nuRad = els.nu * D2R;
     var pos = posAt(B, nuRad);
 
-    // 卫星球体缩放
-    var sr = markerSize * 0.037;
-    nuObjs.sat.geometry.dispose();
-    nuObjs.sat.geometry = new THREE.SphereGeometry(sr, 20, 14);
+    // 卫星球体缩放（几何体半径固定为 1，只调 scale，避免每帧重建）
+    nuObjs.sat.scale.setScalar(markerSize * 0.037);
     nuObjs.sat.position.copy(pos);
-
-    // 卫星标签
-    nuObjs.lbSat.position.copy(pos.clone().multiplyScalar(1.06));
-    updateSpriteScale(nuObjs.lbSat);
+    nuObjs.sat.visible = elVis.nu;
 
     // 矢径
-    nuObjs.rLine.geometry.dispose();
-    nuObjs.rLine.geometry = new THREE.BufferGeometry().setFromPoints(
-      [new THREE.Vector3(), pos]);
+    refatLine(nuObjs.rLine, [new THREE.Vector3(), pos], true);
     nuObjs.rLine.material.dashSize = visualSize * 0.040;
     nuObjs.rLine.material.gapSize = visualSize * 0.029;
-    nuObjs.rLine.computeLineDistances();
+    nuObjs.rLine.visible = elVis.nu;
 
     // ν 弧线
-    var arcVis = arcsG.visible && nuRad > 0.0002;
+    var arcVis = arcsG.visible && elVis.nu && nuRad > 0.0002;
     nuObjs.nuArc.visible = arcVis;
     if (arcVis) {
       var seg = Math.max(8, Math.round(nuRad / (Math.PI * 2) * 96));
@@ -254,17 +337,15 @@
       var pts = [];
       for (var s = 0; s <= seg; s++)
         pts.push(v0.clone().applyAxisAngle(B.W, nuRad * s / seg));
-      nuObjs.nuArc.geometry.dispose();
-      nuObjs.nuArc.geometry = new THREE.BufferGeometry().setFromPoints(pts);
+      refatLine(nuObjs.nuArc, pts, false);
     }
 
-    // ν 标签
-    nuObjs.lbNu.visible = arcVis && labelsG.visible;
-    if (nuObjs.lbNu.visible) {
-      var mN = B.P.clone().applyAxisAngle(B.W, nuRad / 2)
+    // ν 标签锚点（HTML 覆盖层，位置在 ν 弧线中点外侧）
+    if (arcVis) {
+      symAnchors.nu = B.P.clone().applyAxisAngle(B.W, nuRad / 2)
         .multiplyScalar(Math.max(visualSize * 0.38, RE * 1.16));
-      nuObjs.lbNu.position.copy(mN);
-      updateSpriteScale(nuObjs.lbNu, true);
+    } else {
+      symAnchors.nu = null;
     }
   }
 
@@ -274,6 +355,7 @@
     clearGroup(arcsG);
     clearGroup(planesG);
     clearGroup(labelsG);
+    fatMats = []; // 宽线材质随场景重建，旧材质引用一并丢弃
     // 清空 dyn 的直接子对象（箭头、轨道线、交点线、标记等），但保留三个子组
     var keep = [arcsG, planesG, labelsG];
     for (var j = dyn.children.length - 1; j >= 0; j--) {
@@ -284,7 +366,7 @@
     sceneR = Math.max(els.a * (1 + els.e), RE * 2.4) * 1.18;
     visualSize = Math.max(RE * 1.2, Math.min(els.a * 0.7, RE * 3.0));
     markerSize = Math.max(visualSize, sceneR * 0.325);
-    labelScaleWorld = Math.max(visualSize * 0.0024, sceneR * 0.00085);
+    elObjs = { a: [], e: [], i: [], Om: [], w: [] };
 
     // 参考面（赤道面）——与地球绑定，不随半长轴 a 缩放
     var refR = RE * 2.4;
@@ -298,29 +380,27 @@
           side: THREE.DoubleSide, depthWrite: false }));
     planesG.add(refDisc);
 
-    // 坐标轴
+    // 坐标轴（X/Z 箭头长度随视图动态调整，见 updateOverlayLabels）
     var axL = sceneR * 1.06;
-    dyn.add(new THREE.ArrowHelper(
-      new THREE.Vector3(1, 0, 0), new THREE.Vector3(), axL,
-      0xff5252, sceneR * 0.035, sceneR * 0.02));
-    dyn.add(new THREE.ArrowHelper(
-      new THREE.Vector3(0, 1, 0), new THREE.Vector3(), axL,
-      0x4a6a9f, sceneR * 0.035, sceneR * 0.02));
-    dyn.add(new THREE.ArrowHelper(
-      new THREE.Vector3(0, 0, 1), new THREE.Vector3(), axL,
-      0x448aff, sceneR * 0.035, sceneR * 0.02));
+    axisArrows.x = fatArrow(new THREE.Vector3(1, 0, 0), 0xff5252);
+    axisArrows.x.setLength(axL);
+    dyn.add(axisArrows.x);
+    var axY = fatArrow(new THREE.Vector3(0, 1, 0), 0x4a6a9f);
+    axY.setLength(axL);
+    dyn.add(axY);
+    axisArrows.z = fatArrow(new THREE.Vector3(0, 0, 1), 0x448aff);
+    axisArrows.z.setLength(axL);
+    dyn.add(axisArrows.z);
 
-    var lbVer = makeLabel("♈ 春分点 (X)", "#ff8a80", true);
-    lbVer.position.set(axL * 1.1, 0, 0); labelsG.add(lbVer);
-    var lbZ = makeLabel("北极 (Z)", "#82b1ff");
-    lbZ.position.set(0, 0, axL * 1.08); labelsG.add(lbZ);
+    // 轴端标签改为 HTML 覆盖层，每帧投影定位（见 updateOverlayLabels）
+    axisTips.x.set(axL * 1.1, 0, 0);
+    axisTips.z.set(0, 0, axL * 1.08);
 
     // 轨道椭圆
     var pts = [];
     for (var s = 0; s <= 360; s++) pts.push(posAt(B, s * D2R));
-    dyn.add(new THREE.LineLoop(
-      new THREE.BufferGeometry().setFromPoints(pts),
-      new THREE.LineBasicMaterial({ color: COLORS.a })));
+    var orbLine = fatLine(pts, COLORS.a);
+    dyn.add(orbLine); elObjs.a.push(orbLine);
 
     // 轨道面半透明圆盘
     var ellCenter = B.P.clone().multiplyScalar(-els.a * els.e);
@@ -331,27 +411,21 @@
           side: THREE.DoubleSide, depthWrite: false }));
     orbDisc.position.copy(ellCenter);
     orbDisc.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), B.W);
-    planesG.add(orbDisc);
+    planesG.add(orbDisc); elObjs.a.push(orbDisc);
 
     // 交点线
     var nlPts = [B.node.clone().multiplyScalar(-sceneR),
                  B.node.clone().multiplyScalar(sceneR)];
-    var nodeLine = new THREE.Line(
-      new THREE.BufferGeometry().setFromPoints(nlPts),
-      new THREE.LineDashedMaterial(
-        { color: 0x8ea2c9, dashSize: visualSize * 0.055, gapSize: visualSize * 0.040 }));
-    nodeLine.computeLineDistances();
-    dyn.add(nodeLine);
+    var nodeLine = fatLine(nlPts, 0x8ea2c9,
+      { dashSize: visualSize * 0.055, gapSize: visualSize * 0.040 });
+    dyn.add(nodeLine); elObjs.Om.push(nodeLine);
 
     // 升交点标记
     var nodePos = B.node.clone().multiplyScalar(radiusAt(-els.w * D2R));
     var nmk = new THREE.Mesh(
       new THREE.SphereGeometry(markerSize * 0.024, 16, 12),
       new THREE.MeshBasicMaterial({ color: COLORS.Om }));
-    nmk.position.copy(nodePos); dyn.add(nmk);
-    var lbNode = makeLabel("升交点", "#69f0ae");
-    lbNode.position.copy(nodePos.clone().multiplyScalar(1.12));
-    labelsG.add(lbNode);
+    nmk.position.copy(nodePos); dyn.add(nmk); elObjs.Om.push(nmk);
 
     // 近地点 / 远地点
     var rp = els.a * (1 - els.e), ra = els.a * (1 + els.e);
@@ -360,64 +434,66 @@
     var pmk = new THREE.Mesh(
       new THREE.SphereGeometry(markerSize * 0.026, 16, 12),
       new THREE.MeshBasicMaterial({ color: COLORS.w }));
-    pmk.position.copy(perPos); dyn.add(pmk);
+    pmk.position.copy(perPos); dyn.add(pmk); elObjs.e.push(pmk);
     var amk = new THREE.Mesh(
       new THREE.SphereGeometry(markerSize * 0.022, 16, 12),
       new THREE.MeshBasicMaterial({ color: 0x90a4ae }));
-    amk.position.copy(apoPos); dyn.add(amk);
-    var lbPer = makeLabel("近地点 " + Math.round(rp - RE) + " km", "#b388ff");
-    lbPer.position.copy(perPos.clone().multiplyScalar(1.14));
-    labelsG.add(lbPer);
-    var lbApo = makeLabel("远地点 " + Math.round(ra - RE) + " km", "#90a4ae");
-    lbApo.position.copy(apoPos.clone().multiplyScalar(1.08));
-    labelsG.add(lbApo);
+    amk.position.copy(apoPos); dyn.add(amk); elObjs.e.push(amk);
 
     // 地心→近地点虚线
-    var perLine = new THREE.Line(
-      new THREE.BufferGeometry().setFromPoints(
-        [new THREE.Vector3(), perPos]),
-      new THREE.LineDashedMaterial(
-        { color: COLORS.w, dashSize: visualSize * 0.044, gapSize: visualSize * 0.033 }));
-    perLine.computeLineDistances();
-    dyn.add(perLine);
+    var perLine = fatLine([new THREE.Vector3(), perPos], COLORS.w,
+      { dashSize: visualSize * 0.044, gapSize: visualSize * 0.033 });
+    dyn.add(perLine); elObjs.e.push(perLine);
 
-    // ---- 角度弧线 ----
+    // ---- 角度弧线（符号标签为 HTML 覆盖层，这里只记录锚点） ----
     var Z = new THREE.Vector3(0, 0, 1);
+    symAnchors.Om = symAnchors.i = symAnchors.w = null;
 
     if (els.Om > 0.01) {
-      arcsG.add(arcLine(new THREE.Vector3(), Z,
+      var arcOm = arcLine(new THREE.Vector3(), Z,
         new THREE.Vector3(1, 0, 0), els.Om * D2R,
-        Math.max(visualSize * 0.75, RE * 1.45), COLORS.Om));
-      var mO = new THREE.Vector3(1, 0, 0)
+        Math.max(visualSize * 0.75, RE * 1.45), COLORS.Om);
+      arcsG.add(arcOm); elObjs.Om.push(arcOm);
+      symAnchors.Om = new THREE.Vector3(1, 0, 0)
         .applyAxisAngle(Z, els.Om * D2R / 2)
         .multiplyScalar(Math.max(visualSize * 0.88, RE * 1.62));
-      var lbO = makeLabel("Ω", "#69f0ae", true);
-      lbO.position.copy(mO); labelsG.add(lbO);
     }
     if (els.i > 0.01) {
       var vRef = new THREE.Vector3().crossVectors(Z, B.node);
-      arcsG.add(arcLine(new THREE.Vector3(), B.node, vRef,
-        els.i * D2R, Math.max(visualSize * 0.59, RE * 1.30), COLORS.i));
-      var mI = vRef.clone().applyAxisAngle(B.node, els.i * D2R / 2)
+      var arcI = arcLine(new THREE.Vector3(), B.node, vRef,
+        els.i * D2R, Math.max(visualSize * 0.59, RE * 1.30), COLORS.i);
+      arcsG.add(arcI); elObjs.i.push(arcI);
+      symAnchors.i = vRef.clone().applyAxisAngle(B.node, els.i * D2R / 2)
         .multiplyScalar(Math.max(visualSize * 0.72, RE * 1.47));
-      var lbI = makeLabel("i", "#ffb300", true);
-      lbI.position.copy(mI); labelsG.add(lbI);
     }
     if (els.w > 0.01) {
-      arcsG.add(arcLine(new THREE.Vector3(), B.W, B.node,
-        els.w * D2R, Math.max(visualSize * 0.44, RE * 1.15), COLORS.w));
-      var mW = B.node.clone().applyAxisAngle(B.W, els.w * D2R / 2)
+      var arcW = arcLine(new THREE.Vector3(), B.W, B.node,
+        els.w * D2R, Math.max(visualSize * 0.44, RE * 1.15), COLORS.w);
+      arcsG.add(arcW); elObjs.w.push(arcW);
+      symAnchors.w = B.node.clone().applyAxisAngle(B.W, els.w * D2R / 2)
         .multiplyScalar(Math.max(visualSize * 0.54, RE * 1.30));
-      var lbW = makeLabel("ω", "#b388ff", true);
-      lbW.position.copy(mW); labelsG.add(lbW);
     }
 
-    // 重建 ν 相关物件（因为视觉缩放基准可能变了）
+    // 重建 ν 相关物件（因为视觉缩放基准可能变了），并应用各根数显隐状态
     initNu();
-    refreshNu();
+    applyElVis();
   }
 
-  // ---------- 信息面板 ----------
+  // 应用六根数显示/隐藏状态：场景对象、覆盖层符号、图例行、面板禁用态
+  function applyElVis() {
+    ["a", "e", "i", "Om", "w"].forEach(function (k) {
+      elObjs[k].forEach(function (o) { o.visible = elVis[k]; });
+      document.getElementById("ctrl-" + k).classList.toggle("off", !elVis[k]);
+    });
+    document.getElementById("ctrl-nu").classList.toggle("off", !elVis.nu);
+    document.getElementById("lg-row-sat").style.display = elVis.nu ? "" : "none";
+    document.getElementById("lg-row-per").style.display = elVis.e ? "" : "none";
+    document.getElementById("lg-row-apo").style.display = elVis.e ? "" : "none";
+    document.getElementById("lg-row-node").style.display = elVis.Om ? "" : "none";
+    refreshNu(); // ν 组对象（卫星、矢径、ν 弧）在 refreshNu 内按 elVis.nu 处理
+  }
+
+  // ---------- 信息面板（右上角图例下半部分） ----------
   function fmtKm(x) { return Math.round(x).toLocaleString("zh-CN") + " km"; }
   function updateInfo() {
     var rp = els.a * (1 - els.e), ra = els.a * (1 + els.e);
@@ -425,13 +501,14 @@
     var Th = Math.floor(T / 3600), Tm = Math.round((T % 3600) / 60);
     var r = radiusAt(els.nu * D2R);
     var v = Math.sqrt(MU * (2 / r - 1 / els.a));
-    var txt = "近地点高度  " + fmtKm(rp - RE) +
-              "\n远地点高度  " + fmtKm(ra - RE) +
-              "\n轨道周期    " + (Th > 0 ? Th + " h " : "") + Tm + " min" +
-              "\n当前位置    距地心 " + fmtKm(r) +
-              "\n当前速度    " + v.toFixed(2) + " km/s";
-    if (rp - RE < 200) txt += "\n⚠ 近地点过低，实际会再入大气层！";
-    document.getElementById("info").textContent = txt;
+    document.getElementById("lg-per").textContent = fmtKm(rp - RE);
+    document.getElementById("lg-apo").textContent = fmtKm(ra - RE);
+    document.getElementById("lg-period").textContent =
+      (Th > 0 ? Th + " h " : "") + Tm + " min";
+    document.getElementById("lg-pos").textContent = fmtKm(r);
+    document.getElementById("lg-vel").textContent = v.toFixed(2) + " km/s";
+    document.getElementById("lg-warn").style.display =
+      rp - RE < 200 ? "" : "none";
   }
 
   // ---------- UI ----------
@@ -461,6 +538,75 @@
     });
   });
 
+  // 点击根数标题行：显示/隐藏对应图形与标签
+  sliderDefs.forEach(function (d) {
+    var k = d[0];
+    document.querySelector("#ctrl-" + k + " .ctrl-head")
+      .addEventListener("click", function () {
+        elVis[k] = !elVis[k];
+        applyElVis();
+      });
+  });
+
+  // 标题旁 ? 图标：点击切换说明弹窗，点击其他任何地方关闭
+  var helpPop = document.getElementById("help-pop");
+  document.getElementById("help-icon").addEventListener("click", function (ev) {
+    ev.stopPropagation();
+    helpPop.classList.toggle("show");
+  });
+  document.addEventListener("click", function (ev) {
+    if (!helpPop.contains(ev.target)) helpPop.classList.remove("show");
+    if (openSym) hideSymTip(); // 符号说明：点击其他地方关闭
+  });
+
+  // 根数标题行悬浮提示：显示该根数的单独说明
+  var EL_TIPS = {
+    a: "<b style='color:#4dd0e1'>a 半长轴</b> — 轨道的大小。周期 T = 2π√(a³/μ)，a 越大周期越长。",
+    e: "<b style='color:#80deea'>e 偏心率</b> — 轨道的形状。近地点 r_p = a(1−e)，远地点 r_a = a(1+e)。",
+    i: "<b style='color:#ffb300'>i 轨道倾角</b> — 轨道面与赤道面的夹角，在升交点处量。i=90° 是极轨道。",
+    Om: "<b style='color:#69f0ae'>Ω 升交点赤经</b> — 在赤道面内，从春分点方向(♈)向东量到升交点。",
+    w: "<b style='color:#b388ff'>ω 近地点幅角</b> — 在轨道面内，从升交点沿运动方向量到近地点。",
+    nu: "<b style='color:#ff8a80'>ν 真近点角</b> — 在轨道面内，从近地点量到卫星当前位置（唯一随时间变化的根数）。"
+  };
+  var ctrlTip = document.getElementById("ctrl-tip");
+  var openSym = null; // 当前通过点击符号打开的说明（跟随符号）
+  function positionSymTip() {
+    var r = symEls[openSym].getBoundingClientRect();
+    ctrlTip.style.left = Math.min(r.right + 8, window.innerWidth - 262) + "px";
+    ctrlTip.style.top = Math.min(r.top, window.innerHeight - 90) + "px";
+  }
+  function hideSymTip() {
+    openSym = null;
+    ctrlTip.style.display = "none";
+  }
+  sliderDefs.forEach(function (d) {
+    var k = d[0];
+    var head = document.querySelector("#ctrl-" + k + " .ctrl-head");
+    head.addEventListener("mouseenter", function () {
+      openSym = null;
+      var r = head.getBoundingClientRect();
+      ctrlTip.innerHTML = EL_TIPS[k];
+      ctrlTip.style.left = (r.right + 10) + "px";
+      ctrlTip.style.top = Math.min(r.top, window.innerHeight - 90) + "px";
+      ctrlTip.style.display = "block";
+    });
+    head.addEventListener("mouseleave", function () {
+      if (!openSym) ctrlTip.style.display = "none";
+    });
+  });
+
+  // 场景中的 Ω/i/ω/ν 符号：点击弹出说明，再次点击或点其他地方关闭
+  ["Om", "i", "w", "nu"].forEach(function (k) {
+    symEls[k].addEventListener("click", function (ev) {
+      ev.stopPropagation();
+      if (openSym === k) { hideSymTip(); return; }
+      openSym = k;
+      ctrlTip.innerHTML = EL_TIPS[k];
+      ctrlTip.style.display = "block";
+      positionSymTip();
+    });
+  });
+
   var btnPlay = document.getElementById("btn-play");
   function setPlaying(p) {
     playing = p;
@@ -471,23 +617,20 @@
   document.getElementById("s-speed").addEventListener("input", function (ev) {
     animSpeed = parseFloat(ev.target.value);
   });
+  document.getElementById("s-lw").addEventListener("input", function (ev) {
+    lineWidthPx = parseFloat(ev.target.value);
+    fatMats.forEach(function (m) { m.linewidth = lineWidthPx; });
+  });
 
   document.getElementById("c-arcs").addEventListener("change", function (ev) {
     arcsG.visible = ev.target.checked;
-    if (!ev.target.checked) {
-      nuObjs.nuArc && (nuObjs.nuArc.visible = false);
-      nuObjs.lbNu && (nuObjs.lbNu.visible = false);
-    } else { refreshNu(); }
+    refreshNu();
   });
   document.getElementById("c-planes").addEventListener("change", function (ev) {
     planesG.visible = ev.target.checked;
   });
   document.getElementById("c-labels").addEventListener("change", function (ev) {
     labelsG.visible = ev.target.checked;
-    if (nuObjs.lbNu) {
-      nuObjs.lbNu.visible = ev.target.checked
-        && arcsG.visible && els.nu * D2R > 0.0002;
-    }
   });
   document.getElementById("btn-view").addEventListener("click", function () {
     var d = sceneR * 2.1;
@@ -531,6 +674,7 @@
       updateInfo();
     }
     controls.update();
+    updateOverlayLabels();
     renderer.render(scene, camera);
   }
 
@@ -538,6 +682,9 @@
     camera.aspect = container.clientWidth / container.clientHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(container.clientWidth, container.clientHeight);
+    fatMats.forEach(function (m) {
+      m.resolution.set(container.clientWidth, container.clientHeight);
+    });
     applyViewOffset();
   });
 
