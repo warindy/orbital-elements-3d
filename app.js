@@ -229,6 +229,23 @@
     return p;
   }
 
+  // 角度扇形填充面：从 startVec 绕 axis 扫过 angleRad，半径 radius
+  function fanMesh(axis, startVec, angleRad, radius, color, wSeg) {
+    wSeg = wSeg || Math.max(10, Math.round(Math.abs(angleRad) / (Math.PI * 2) * 40));
+    var v0 = startVec.clone().normalize().multiplyScalar(radius);
+    var fan = [];
+    for (var ws = 0; ws < wSeg; ws++) {
+      fan.push(new THREE.Vector3(),
+        v0.clone().applyAxisAngle(axis, angleRad * ws / wSeg),
+        v0.clone().applyAxisAngle(axis, angleRad * (ws + 1) / wSeg));
+    }
+    return new THREE.Mesh(
+      new THREE.BufferGeometry().setFromPoints(fan),
+      new THREE.MeshBasicMaterial(
+        { color: color, transparent: true, opacity: 0.15,
+          side: THREE.DoubleSide, depthWrite: false }));
+  }
+
   // ---------- 轨道力学 ----------
   function bases() {
     var i = els.i * D2R, Om = els.Om * D2R, w = els.w * D2R;
@@ -317,6 +334,14 @@
 
     var nuArc = fatLine([V0, V0], COLORS.nu);
     nuG.add(nuArc); nuObjs.nuArc = nuArc;
+
+    var fanNu = new THREE.Mesh(
+      new THREE.BufferGeometry(),
+      new THREE.MeshBasicMaterial(
+        { color: COLORS.nu, transparent: true, opacity: 0.15,
+          side: THREE.DoubleSide, depthWrite: false }));
+    fanNu.renderOrder = -1;
+    nuG.add(fanNu); nuObjs.fanNu = fanNu;
   }
 
   function refreshNu() {
@@ -338,6 +363,7 @@
     // ν 弧线（轨道平面内，从近地点方向到卫星方向；半径与 ω 弧一致）
     var arcVis = arcsG.visible && elVis.nu && nuRad > 0.0002;
     nuObjs.nuArc.visible = arcVis;
+    nuObjs.fanNu.visible = arcVis;
     if (arcVis) {
       var rAngle = Math.max(visualSize * 0.44, RE * 1.15);
       var seg = Math.max(8, Math.round(nuRad / (Math.PI * 2) * 96));
@@ -346,6 +372,17 @@
       for (var s = 0; s <= seg; s++)
         pts.push(v0.clone().applyAxisAngle(B.W, nuRad * s / seg));
       refatLine(nuObjs.nuArc, pts, false);
+
+      // ν 扇形：轨道平面内从近地点方向扫到卫星方向
+      var fan = [];
+      var wSeg = Math.max(10, Math.round(nuRad / (Math.PI * 2) * 40));
+      for (var ws = 0; ws < wSeg; ws++) {
+        fan.push(new THREE.Vector3(),
+          v0.clone().applyAxisAngle(B.W, nuRad * ws / wSeg),
+          v0.clone().applyAxisAngle(B.W, nuRad * (ws + 1) / wSeg));
+      }
+      nuObjs.fanNu.geometry.dispose();
+      nuObjs.fanNu.geometry = new THREE.BufferGeometry().setFromPoints(fan);
 
       // ν 标签锚点（HTML 覆盖层，位置在 ν 弧线中点外侧）
       symAnchors.nu = B.P.clone().applyAxisAngle(B.W, nuRad / 2)
@@ -488,10 +525,15 @@
     symAnchors.Om = symAnchors.i = symAnchors.w = null;
 
     if (els.Om > 0.01) {
+      var rOm = Math.max(visualSize * 0.75, RE * 1.45);
       var arcOm = arcLine(new THREE.Vector3(), Z,
         new THREE.Vector3(1, 0, 0), els.Om * D2R,
-        Math.max(visualSize * 0.75, RE * 1.45), COLORS.Om);
+        rOm, COLORS.Om);
       arcsG.add(arcOm); elObjs.Om.push(arcOm);
+      // Ω 扇形：赤道面内从 +X 扫到升交点方向
+      var fanOm = fanMesh(Z, new THREE.Vector3(1, 0, 0), els.Om * D2R, rOm, COLORS.Om);
+      fanOm.renderOrder = -1;
+      arcsG.add(fanOm); elObjs.Om.push(fanOm);
       symAnchors.Om = new THREE.Vector3(1, 0, 0)
         .applyAxisAngle(Z, els.Om * D2R / 2)
         .multiplyScalar(Math.max(visualSize * 0.88, RE * 1.62));
@@ -502,21 +544,8 @@
       var arcI = arcLine(new THREE.Vector3(), B.node, vRef,
         els.i * D2R, rI, COLORS.i);
       arcsG.add(arcI); elObjs.i.push(arcI);
-      // 二面角楔形：i 弧线内侧的半透明扇面（升交点垂线方向、从赤道面扫到轨道面），
-      // 让两面夹角有“面”的依托，而不只是一根悬空的弧
-      var wSeg = Math.max(10, Math.round(els.i / 180 * 40));
-      var fan = [];
-      var vI0 = vRef.clone().normalize().multiplyScalar(rI * 0.985);
-      for (var ws = 0; ws < wSeg; ws++) {
-        fan.push(new THREE.Vector3(),
-          vI0.clone().applyAxisAngle(B.node, els.i * D2R * ws / wSeg),
-          vI0.clone().applyAxisAngle(B.node, els.i * D2R * (ws + 1) / wSeg));
-      }
-      var wedge = new THREE.Mesh(
-        new THREE.BufferGeometry().setFromPoints(fan),
-        new THREE.MeshBasicMaterial(
-          { color: COLORS.i, transparent: true, opacity: 0.15,
-            side: THREE.DoubleSide, depthWrite: false }));
+      // i 扇形：二面角楔形（升交点垂线方向、从赤道面扫到轨道面）
+      var wedge = fanMesh(B.node, vRef, els.i * D2R, rI * 0.985, COLORS.i);
       wedge.renderOrder = -1;
       arcsG.add(wedge); elObjs.i.push(wedge);
       symAnchors.i = vRef.clone().applyAxisAngle(B.node, els.i * D2R / 2)
@@ -528,6 +557,10 @@
       var arcW = arcLine(new THREE.Vector3(), B.W, B.node,
         els.w * D2R, rAngle, COLORS.w);
       arcsG.add(arcW); elObjs.w.push(arcW);
+      // ω 扇形：轨道平面内从升交点方向扫到近地点方向
+      var fanW = fanMesh(B.W, B.node, els.w * D2R, rAngle, COLORS.w);
+      fanW.renderOrder = -1;
+      arcsG.add(fanW); elObjs.w.push(fanW);
       symAnchors.w = B.node.clone().applyAxisAngle(B.W, els.w * D2R / 2)
         .multiplyScalar(rAngle * 1.25);
     }
