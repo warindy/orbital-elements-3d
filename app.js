@@ -17,6 +17,25 @@
   var animSpeed = 1;
   var M0 = 0;
 
+  var solarState = {
+    azimuthDeg: 180,
+    elevationDeg: 0,
+    showShadowVolume: true,
+    showOrbitLighting: true
+  };
+
+  var STATUS_COLORS = {
+    lit: 0xfff176,
+    penumbra: 0xffb74d,
+    umbra: 0x60708a
+  };
+  var STATUS_CSS = {
+    lit: "#fff176",
+    penumbra: "#ffb74d",
+    umbra: "#60708a"
+  };
+  var STATUS_TEXT = { lit: "光照", penumbra: "半影", umbra: "本影" };
+
   var COLORS = {
     a: 0x4dd0e1, e: 0x80deea, i: 0xffb300,
     Om: 0x69f0ae, w: 0xb388ff, nu: 0xff8a80
@@ -60,10 +79,12 @@
   }
   applyViewOffset();
 
-  scene.add(new THREE.AmbientLight(0xffffff, 0.85));
-  var sun = new THREE.DirectionalLight(0xffffff, 0.6);
-  sun.position.set(1, -1, 0.8);
-  scene.add(sun);
+  var ambientLight = new THREE.AmbientLight(0xffffff, 0.24);
+  scene.add(ambientLight);
+  var sunLight = new THREE.DirectionalLight(0xffffff, 1.15);
+  sunLight.target.position.set(0, 0, 0);
+  scene.add(sunLight);
+  scene.add(sunLight.target);
 
   var dyn = new THREE.Group();
   var nuG = new THREE.Group();
@@ -71,8 +92,14 @@
   var eqPlaneG = new THREE.Group();   // 赤道面（参考面）相关对象
   var obPlaneG = new THREE.Group();   // 轨道面相关对象（现为轨道填充替代，保留空组）
   var labelsG = new THREE.Group();
+  var illumOrbitG = new THREE.Group();
+  var sunG = new THREE.Group();
+  var shadowG = new THREE.Group();
   dyn.add(arcsG); dyn.add(eqPlaneG); dyn.add(obPlaneG); dyn.add(labelsG);
-  scene.add(dyn); scene.add(nuG);
+  dyn.add(illumOrbitG);
+  scene.add(dyn); scene.add(nuG); scene.add(sunG); scene.add(shadowG);
+
+  var solarObjs = { sun: null, glow: null, baseOrbit: null };
 
   // HTML 覆盖层标签：世界坐标锚点 + 对应 DOM 元素
   var axisTips = { x: new THREE.Vector3(), y: new THREE.Vector3(), z: new THREE.Vector3() };
@@ -142,12 +169,54 @@
       if (c.geometry) c.geometry.dispose();
       if (c.material) {
         var ms = Array.isArray(c.material) ? c.material : [c.material];
-        ms.forEach(function (m) { if (m.map) m.map.dispose(); m.dispose(); });
+        ms.forEach(function (m) {
+          if (fatMats) {
+            var fatIndex = fatMats.indexOf(m);
+            if (fatIndex >= 0) fatMats.splice(fatIndex, 1);
+          }
+          if (m.map) m.map.dispose();
+          m.dispose();
+        });
       }
     });
   }
   function clearGroup(g) {
     while (g.children.length) { var c = g.children[0]; g.remove(c); disposeObj(c); }
+  }
+
+  function sunDirectionVector() {
+    var d = SolarShadow.directionFromAngles(
+      solarState.azimuthDeg, solarState.elevationDeg);
+    return new THREE.Vector3(d.x, d.y, d.z);
+  }
+
+  function initSolarVisuals() {
+    var sunMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(1, 32, 20),
+      new THREE.MeshBasicMaterial({ color: 0xffd45c }));
+    var glowMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(1, 32, 20),
+      new THREE.MeshBasicMaterial({
+        color: 0xffd45c, transparent: true, opacity: 0.13,
+        side: THREE.BackSide, depthWrite: false
+      }));
+    glowMesh.renderOrder = -6;
+    sunG.add(glowMesh);
+    sunG.add(sunMesh);
+    solarObjs.sun = sunMesh;
+    solarObjs.glow = glowMesh;
+  }
+
+  function updateSunVisuals() {
+    var direction = sunDirectionVector();
+    var displayDistance = sceneR * 1.42;
+    var displayRadius = Math.max(RE * 0.45, sceneR * 0.055);
+    var displayPosition = direction.clone().multiplyScalar(displayDistance);
+    solarObjs.sun.position.copy(displayPosition);
+    solarObjs.sun.scale.setScalar(displayRadius);
+    solarObjs.glow.position.copy(displayPosition);
+    solarObjs.glow.scale.setScalar(displayRadius * 1.65);
+    sunLight.position.copy(direction).multiplyScalar(sceneR * 2);
   }
 
   // ---------- 宽线（Line2，linewidth 单位 px，普通 Line 的线宽在浏览器中无效） ----------
@@ -311,6 +380,8 @@
       transparent: true, opacity: 0.8 })));
   })();
 
+  initSolarVisuals();
+
   // ---------- 全局缩放基准 ----------
   var sceneR = 60000;     // 场景物理尺寸（坐标轴、轨道网格等）
   var visualSize = RE;    // 地心附近教学标注的视觉尺寸，上限 3·RE
@@ -399,9 +470,10 @@
     clearGroup(eqPlaneG);
     clearGroup(obPlaneG);
     clearGroup(labelsG);
+    clearGroup(illumOrbitG);
     fatMats = []; // 宽线材质随场景重建，旧材质引用一并丢弃
     // 清空 dyn 的直接子对象（箭头、轨道线、交点线、标记等），但保留常驻子组
-    var keep = [arcsG, eqPlaneG, obPlaneG, labelsG];
+    var keep = [arcsG, eqPlaneG, obPlaneG, labelsG, illumOrbitG];
     for (var j = dyn.children.length - 1; j >= 0; j--) {
       var c = dyn.children[j];
       if (keep.indexOf(c) < 0) { dyn.remove(c); disposeObj(c); }
@@ -568,6 +640,7 @@
     // 重建 ν 相关物件（因为视觉缩放基准可能变了），并应用各根数显隐状态
     initNu();
     applyElVis();
+    updateSunVisuals();
   }
 
   // 应用六根数显示/隐藏状态：场景对象、覆盖层符号、图例行、面板禁用态
