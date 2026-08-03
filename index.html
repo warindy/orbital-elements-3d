@@ -31,6 +31,19 @@
   }
   .presets button:hover { background: rgba(80, 110, 190, 0.35); }
 
+  .solar-box { --c: #ffd45c; margin-bottom: 14px; border: 1px solid rgba(255,193,7,.18);
+    border-radius: 10px; background: rgba(255,193,7,.035); overflow: hidden; }
+  .solar-box summary { padding: 8px 11px; color: #ffe082; cursor: pointer;
+    user-select: none; font-weight: 600; }
+  .solar-body { padding: 0 11px 10px; }
+  .solar-slider { margin-top: 7px; }
+  .solar-head { display: flex; color: #a9bce4; font-size: 12px; }
+  .solar-head .val { color: #ffe082; }
+  .solar-row { margin: 7px 0 0; }
+  #lg-light-state { color: #fff176; }
+  #lg-light-visible { color: #a5f3fc; }
+  .zone-label { display: none; font-size: 12px; }
+
   .ctrl { margin-bottom: 13px; padding: 9px 11px 11px; border-radius: 10px;
     background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06);
     border-left: 3px solid var(--c); }
@@ -126,6 +139,24 @@
 
   <div class="presets" id="presets"></div>
 
+  <details class="solar-box" open>
+    <summary>☀ 太阳与阴影</summary>
+    <div class="solar-body">
+      <div class="solar-slider">
+        <div class="solar-head"><span>太阳方位角</span><span class="val" id="v-sun-az">180°</span></div>
+        <input type="range" id="s-sun-az" min="0" max="360" step="1" value="180">
+      </div>
+      <div class="solar-slider">
+        <div class="solar-head"><span>太阳高度角</span><span class="val" id="v-sun-el">0°</span></div>
+        <input type="range" id="s-sun-el" min="-90" max="90" step="1" value="0">
+      </div>
+      <div class="row solar-row">
+        <label class="chk"><input type="checkbox" id="c-shadow-volume" checked> 阴影空间体</label>
+        <label class="chk"><input type="checkbox" id="c-orbit-light" checked> 光照分段</label>
+      </div>
+    </div>
+  </details>
+
   <div class="ctrl" id="ctrl-a" style="--c:#4dd0e1">
     <div class="ctrl-head" title="点击显示/隐藏对应图形"><span class="dot"></span><span class="name">半长轴 <span class="sym">a</span></span><span class="val" id="v-a"></span></div>
     <input type="range" id="s-a" min="6600" max="60000" step="50">
@@ -185,6 +216,16 @@
   <div class="lg-item" id="lg-row-apo"><span class="dot" style="background:#90a4ae"></span>远地点<span class="lg-val" id="lg-apo" style="color:#90a4ae"></span></div>
   <div class="lg-item" id="lg-row-node"><span class="dot" style="background:#69f0ae"></span>升交点</div>
   <div class="lg-sep"></div>
+  <div class="lg-item lg-line" id="lg-row-light-state">
+    <span class="dot" id="lg-light-dot" style="background:#fff176"></span>
+    <span class="lg-name">光照状态</span>
+    <span class="lg-val" id="lg-light-state">光照</span>
+  </div>
+  <div class="lg-item lg-line" id="lg-row-light-visible">
+    <span class="lg-name">太阳可见</span>
+    <span class="lg-val" id="lg-light-visible">100%</span>
+  </div>
+  <div class="lg-sep"></div>
   <div class="lg-item lg-line"><span class="lg-name">轨道周期</span><span class="lg-val" id="lg-period" style="color:#a5f3fc"></span></div>
   <div class="lg-item lg-line"><span class="lg-name">距地心</span><span class="lg-val" id="lg-pos" style="color:#a5f3fc"></span></div>
   <div class="lg-item lg-line"><span class="lg-name">当前速度</span><span class="lg-val" id="lg-vel" style="color:#a5f3fc"></span></div>
@@ -198,6 +239,8 @@
 <div class="axis-label sym-label" id="el-i" style="color:#ffb300;font-size:18px;font-style:italic">i</div>
 <div class="axis-label sym-label" id="el-w" style="color:#b388ff;font-size:18px">ω</div>
 <div class="axis-label sym-label" id="el-nu" style="color:#ff8a80;font-size:18px">ν</div>
+<div class="axis-label zone-label" id="zone-umbra" style="color:#9aa9c3">本影</div>
+<div class="axis-label zone-label" id="zone-penumbra" style="color:#ffcc80">半影</div>
 
 <script src="libs/three.min.js"></script>
 <script src="libs/LineSegmentsGeometry.js"></script>
