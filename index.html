@@ -16,6 +16,7 @@
     background: rgba(13, 20, 38, 0.86); backdrop-filter: blur(10px);
     border: 1px solid rgba(120, 150, 220, 0.18); border-radius: 14px;
     color: #dfe7ff; font-size: 13px; line-height: 1.55;
+    z-index: 10;
   }
   #panel::-webkit-scrollbar { width: 6px; }
   #panel::-webkit-scrollbar-thumb { background: rgba(120,150,220,.3); border-radius: 3px; }
@@ -84,6 +85,7 @@
     background: rgba(13, 20, 38, 0.86); backdrop-filter: blur(10px);
     border: 1px solid rgba(120, 150, 220, 0.18); border-radius: 12px;
     color: #dfe7ff; font-size: 12.5px; line-height: 1.6;
+    z-index: 10;
   }
   #legend .lg-title { color: #8ea2c9; font-size: 11px; letter-spacing: 1px; margin-bottom: 4px; }
   .lg-item { display: flex; align-items: baseline; gap: 8px; }
@@ -96,6 +98,7 @@
     font-size: 13.5px; font-weight: 600; white-space: nowrap; pointer-events: none;
     padding: 2px 8px; border-radius: 7px; background: rgba(10, 16, 32, 0.55);
     text-shadow: 0 1px 4px rgba(0,0,0,.8); will-change: left, top;
+    z-index: 5;
   }
   .sym-label { pointer-events: auto; cursor: pointer; }
   .sym-label:hover { background: rgba(60, 80, 140, 0.65); }
