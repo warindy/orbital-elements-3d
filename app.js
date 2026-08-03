@@ -210,6 +210,15 @@
     return new THREE.Vector3(d.x, d.y, d.z);
   }
 
+  function plainVector(v) {
+    return { x: v.x, y: v.y, z: v.z };
+  }
+
+  function classifySolarPosition(position) {
+    return SolarShadow.classifyPosition(
+      plainVector(position), plainVector(sunDirectionVector()));
+  }
+
   function initSolarVisuals() {
     var sunMesh = new THREE.Mesh(
       new THREE.SphereGeometry(1, 32, 20),
@@ -566,9 +575,65 @@
     } else {
       symAnchors.nu = null;
     }
+    refreshSolarStatus(pos);
   }
 
   // ---------- 轨道场景构建（a/e/i/Ω/ω 变化时调用） ----------
+  function addIlluminationRun(state, points) {
+    if (points.length < 2) return;
+    var line = fatLine(points, STATUS_COLORS[state], null, lineWidthPx + 1);
+    line.material.userData.solarWidthOffset = 1;
+    line.renderOrder = 2;
+    illumOrbitG.add(line);
+  }
+
+  function buildIlluminationOrbit() {
+    clearGroup(illumOrbitG);
+    var B = bases();
+    var firstPoint = posAt(B, 0);
+    var currentState = classifySolarPosition(firstPoint).state;
+    var run = [firstPoint];
+    var sampleCount = 1440;
+
+    for (var sample = 1; sample <= sampleCount; sample++) {
+      var degree = sample * 360 / sampleCount;
+      var point = posAt(B, degree * D2R);
+      var state = classifySolarPosition(point).state;
+      if (state !== currentState) {
+        run.push(point);
+        addIlluminationRun(currentState, run);
+        run = [posAt(B, (sample - 1) * 360 / sampleCount * D2R), point];
+        currentState = state;
+      } else {
+        run.push(point);
+      }
+    }
+    addIlluminationRun(currentState, run);
+
+    illumOrbitG.visible = solarState.showOrbitLighting && elVis.a;
+    if (solarObjs.baseOrbit) {
+      solarObjs.baseOrbit.material.opacity =
+        solarState.showOrbitLighting ? 0.28 : 1;
+    }
+  }
+
+  function refreshSolarStatus(position) {
+    var result = classifySolarPosition(position);
+    if (nuObjs.sat) nuObjs.sat.material.color.setHex(STATUS_COLORS[result.state]);
+    document.getElementById("lg-light-dot").style.background = STATUS_CSS[result.state];
+    document.getElementById("lg-light-state").textContent = STATUS_TEXT[result.state];
+    document.getElementById("lg-light-state").style.color = STATUS_CSS[result.state];
+    document.getElementById("lg-light-visible").textContent =
+      Math.round(result.visibleFraction * 100) + "%";
+  }
+
+  function refreshSolarScene() {
+    updateSunVisuals();
+    buildShadowVolume();
+    buildIlluminationOrbit();
+    refreshSolarStatus(posAt(bases(), els.nu * D2R));
+  }
+
   function buildStatic() {
     // 清空三个常驻子组的内容（组本身保留，不销毁几何后残留在场景里）
     clearGroup(arcsG);
@@ -634,6 +699,8 @@
     for (var s = 0; s <= 360; s++) pts.push(posAt(B, s * D2R));
     var orbLine = fatLine(pts, COLORS.a);
     dyn.add(orbLine); elObjs.a.push(orbLine);
+    solarObjs.baseOrbit = orbLine;
+    orbLine.material.transparent = true;
 
     // 轨道填充：用轨道平面局部坐标 (P,Q) 绘制椭圆，再变换到世界坐标系，
     // 保证填充区域与轨道线完全重合
@@ -745,8 +812,7 @@
     // 重建 ν 相关物件（因为视觉缩放基准可能变了），并应用各根数显隐状态
     initNu();
     applyElVis();
-    updateSunVisuals();
-    buildShadowVolume();
+    refreshSolarScene();
   }
 
   // 应用六根数显示/隐藏状态：场景对象、覆盖层符号、图例行、面板禁用态
@@ -760,6 +826,11 @@
     document.getElementById("lg-row-per").style.display = elVis.e ? "" : "none";
     document.getElementById("lg-row-apo").style.display = elVis.e ? "" : "none";
     document.getElementById("lg-row-node").style.display = elVis.Om ? "" : "none";
+    illumOrbitG.visible = solarState.showOrbitLighting && elVis.a;
+    document.getElementById("lg-row-light-state").style.display =
+      elVis.nu ? "" : "none";
+    document.getElementById("lg-row-light-visible").style.display =
+      elVis.nu ? "" : "none";
     refreshNu(); // ν 组对象（卫星、矢径、ν 弧）在 refreshNu 内按 elVis.nu 处理
   }
 
