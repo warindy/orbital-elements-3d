@@ -1,6 +1,6 @@
 # orbital-elements-3d
 
-An interactive 3D visualization of the Keplerian orbital elements (`a, e, i, Ω, ω, ν`) built with Three.js. Drag the sliders to see the geometric meaning of each element, with live readouts of periapsis/apoapsis altitude, orbital period, and current velocity. Geocentric inertial frame, units in km.
+An interactive 3D visualization of the Keplerian orbital elements (`a, e, i, Ω, ω, ν`) built with Three.js. Drag the sliders to see the geometric meaning of each element, then adjust the Sun direction to inspect the illuminated orbit, penumbra transition, Earth umbra, and live satellite illumination state. Geocentric inertial frame, units in km.
 
 ## Run
 

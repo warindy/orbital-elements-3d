@@ -868,6 +868,14 @@
       document.getElementById("v-" + k).textContent = d[1](els[k]);
     });
   }
+  function refreshSolarVals() {
+    document.getElementById("s-sun-az").value = solarState.azimuthDeg;
+    document.getElementById("v-sun-az").textContent =
+      solarState.azimuthDeg.toFixed(0) + "°";
+    document.getElementById("s-sun-el").value = solarState.elevationDeg;
+    document.getElementById("v-sun-el").textContent =
+      solarState.elevationDeg.toFixed(0) + "°";
+  }
   sliderDefs.forEach(function (d) {
     var k = d[0];
     document.getElementById("s-" + k).addEventListener("input", function (ev) {
@@ -877,6 +885,19 @@
       else { M0 = nuToM(els.nu * D2R, els.e); buildStatic(); }
       updateInfo();
     });
+  });
+
+  document.getElementById("s-sun-az").addEventListener("input", function (ev) {
+    solarState.azimuthDeg = parseFloat(ev.target.value);
+    document.getElementById("v-sun-az").textContent =
+      solarState.azimuthDeg.toFixed(0) + "°";
+    refreshSolarScene();
+  });
+  document.getElementById("s-sun-el").addEventListener("input", function (ev) {
+    solarState.elevationDeg = parseFloat(ev.target.value);
+    document.getElementById("v-sun-el").textContent =
+      solarState.elevationDeg.toFixed(0) + "°";
+    refreshSolarScene();
   });
 
   // 点击根数标题行：显示/隐藏对应图形与标签
@@ -960,9 +981,23 @@
   });
   document.getElementById("s-lw").addEventListener("input", function (ev) {
     lineWidthPx = parseFloat(ev.target.value);
-    fatMats.forEach(function (m) { m.linewidth = lineWidthPx; });
+    fatMats.forEach(function (m) {
+      m.linewidth = lineWidthPx + (m.userData.solarWidthOffset || 0);
+    });
   });
 
+  document.getElementById("c-shadow-volume").addEventListener("change", function (ev) {
+    solarState.showShadowVolume = ev.target.checked;
+    shadowG.visible = solarState.showShadowVolume;
+  });
+  document.getElementById("c-orbit-light").addEventListener("change", function (ev) {
+    solarState.showOrbitLighting = ev.target.checked;
+    illumOrbitG.visible = solarState.showOrbitLighting && elVis.a;
+    if (solarObjs.baseOrbit) {
+      solarObjs.baseOrbit.material.opacity =
+        solarState.showOrbitLighting ? 0.28 : 1;
+    }
+  });
   document.getElementById("c-arcs").addEventListener("change", function (ev) {
     arcsG.visible = ev.target.checked;
     refreshNu();
@@ -1031,6 +1066,7 @@
 
   // 启动
   refreshVals();
+  refreshSolarVals();
   buildStatic();
   updateInfo();
   animate();
