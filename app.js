@@ -391,7 +391,7 @@
     var penumbra = new THREE.Mesh(
       frustumSideGeometry(RE, endRadii.penumbraKm, length, 64),
       new THREE.MeshBasicMaterial({
-        color: 0xffb74d, transparent: true, opacity: 0.12,
+        color: 0xffa000, transparent: true, opacity: 0.22,
         side: THREE.DoubleSide, depthWrite: false
       }));
     penumbra.quaternion.copy(rotation);
@@ -401,7 +401,7 @@
     var umbra = new THREE.Mesh(
       frustumSideGeometry(RE, endRadii.umbraKm, length, 64),
       new THREE.MeshBasicMaterial({
-        color: 0x030712, transparent: true, opacity: 0.32,
+        color: 0x030712, transparent: true, opacity: 0.52,
         side: THREE.DoubleSide, depthWrite: false
       }));
     umbra.quaternion.copy(rotation);
@@ -417,8 +417,22 @@
       shadowG.add(fatLine([
         shadowPoint(axis, frame, 0, RE, angle),
         shadowPoint(axis, frame, length, endRadii.umbraKm, angle)
-      ], 0x7f8ba3, null, 1));
+      ], 0xc8d2e3, null, 1.5));
     });
+
+    var ringX = length * 0.55;
+    var ringCenter = axis.clone().multiplyScalar(ringX);
+    var ringRadii = SolarShadow.coneRadii(ringX);
+    var penumbraRing = fatLine(
+      circlePts(ringCenter, frame.u, frame.v, ringRadii.penumbraKm, 96),
+      0xffd166, null, 2.5);
+    penumbraRing.renderOrder = -2;
+    shadowG.add(penumbraRing);
+    var umbraRing = fatLine(
+      circlePts(ringCenter, frame.u, frame.v, ringRadii.umbraKm, 96),
+      0xe8edf5, null, 2.5);
+    umbraRing.renderOrder = -1;
+    shadowG.add(umbraRing);
 
     var umbraLabelRadii = SolarShadow.coneRadii(length * 0.48);
     var penumbraLabelRadii = SolarShadow.coneRadii(length * 0.62);
