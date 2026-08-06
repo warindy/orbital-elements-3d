@@ -362,6 +362,26 @@
     return new THREE.BufferGeometry().setFromPoints(vertices);
   }
 
+  // 锥体端面：接近端用反向圆，让 DoubleSide 朝向正确；远端正常朝向
+  function frustumCaps(radiusNear, radiusFar, length, segments) {
+    var near = new THREE.Mesh(
+      new THREE.CircleGeometry(radiusNear, segments),
+      new THREE.MeshBasicMaterial({
+        transparent: true, opacity: 0.38,
+        side: THREE.DoubleSide, depthWrite: false
+      }));
+    near.position.set(0, 0, 0);
+    near.rotation.x = Math.PI; // 法向朝 -Z
+    var far = new THREE.Mesh(
+      new THREE.CircleGeometry(radiusFar, segments),
+      new THREE.MeshBasicMaterial({
+        transparent: true, opacity: 0.38,
+        side: THREE.DoubleSide, depthWrite: false
+      }));
+    far.position.set(0, 0, length);
+    return { near: near, far: far };
+  }
+
   function shadowFrame(axis) {
     var helper = Math.abs(axis.z) < 0.9 ?
       new THREE.Vector3(0, 0, 1) : new THREE.Vector3(1, 0, 0);
@@ -388,36 +408,58 @@
     var rotation = new THREE.Quaternion().setFromUnitVectors(
       new THREE.Vector3(0, 0, 1), axis);
 
-    var penumbra = new THREE.Mesh(
+    // 半影：琥珀色半透明锥壳 + 封口
+    var penumbraMat = new THREE.MeshBasicMaterial({
+      color: 0xffb627, transparent: true, opacity: 0.38,
+      side: THREE.DoubleSide, depthWrite: false
+    });
+    var penumbraSide = new THREE.Mesh(
       frustumSideGeometry(RE, endRadii.penumbraKm, length, 64),
-      new THREE.MeshBasicMaterial({
-        color: 0xffa000, transparent: true, opacity: 0.22,
-        side: THREE.DoubleSide, depthWrite: false
-      }));
-    penumbra.quaternion.copy(rotation);
-    penumbra.renderOrder = -5;
-    shadowG.add(penumbra);
+      penumbraMat);
+    penumbraSide.quaternion.copy(rotation);
+    penumbraSide.renderOrder = -5;
+    shadowG.add(penumbraSide);
+    var penumbraCaps = frustumCaps(RE, endRadii.penumbraKm, length, 64);
+    penumbraCaps.near.material = penumbraMat;
+    penumbraCaps.far.material = penumbraMat;
+    penumbraCaps.near.quaternion.copy(rotation);
+    penumbraCaps.far.position.applyQuaternion(rotation);
+    penumbraCaps.near.renderOrder = -5;
+    penumbraCaps.far.renderOrder = -5;
+    shadowG.add(penumbraCaps.near);
+    shadowG.add(penumbraCaps.far);
 
-    var umbra = new THREE.Mesh(
+    // 本影：近黑锥壳 + 封口
+    var umbraMat = new THREE.MeshBasicMaterial({
+      color: 0x0a101c, transparent: true, opacity: 0.70,
+      side: THREE.DoubleSide, depthWrite: false
+    });
+    var umbraSide = new THREE.Mesh(
       frustumSideGeometry(RE, endRadii.umbraKm, length, 64),
-      new THREE.MeshBasicMaterial({
-        color: 0x030712, transparent: true, opacity: 0.52,
-        side: THREE.DoubleSide, depthWrite: false
-      }));
-    umbra.quaternion.copy(rotation);
-    umbra.renderOrder = -4;
-    shadowG.add(umbra);
+      umbraMat);
+    umbraSide.quaternion.copy(rotation);
+    umbraSide.renderOrder = -4;
+    shadowG.add(umbraSide);
+    var umbraCaps = frustumCaps(RE, endRadii.umbraKm, length, 64);
+    umbraCaps.near.material = umbraMat;
+    umbraCaps.far.material = umbraMat;
+    umbraCaps.near.quaternion.copy(rotation);
+    umbraCaps.far.position.applyQuaternion(rotation);
+    umbraCaps.near.renderOrder = -4;
+    umbraCaps.far.renderOrder = -4;
+    shadowG.add(umbraCaps.near);
+    shadowG.add(umbraCaps.far);
 
     var frame = shadowFrame(axis);
     [0, Math.PI].forEach(function (angle) {
       shadowG.add(fatLine([
         shadowPoint(axis, frame, 0, RE, angle),
         shadowPoint(axis, frame, length, endRadii.penumbraKm, angle)
-      ], 0xffcc80, null, 1));
+      ], 0xffdca3, null, 1.5));
       shadowG.add(fatLine([
         shadowPoint(axis, frame, 0, RE, angle),
         shadowPoint(axis, frame, length, endRadii.umbraKm, angle)
-      ], 0xc8d2e3, null, 1.5));
+      ], 0x9aadff, null, 2.2));
     });
 
     var ringX = length * 0.55;
