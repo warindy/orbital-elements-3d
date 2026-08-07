@@ -20,8 +20,6 @@
   var solarState = {
     azimuthDeg: 180,
     elevationDeg: 0,
-    showShadowVolume: true,
-    showOrbitLighting: true,
     showUmbra: true,
     showPenumbra: false
   };
@@ -94,14 +92,12 @@
   var eqPlaneG = new THREE.Group();   // 赤道面（参考面）相关对象
   var obPlaneG = new THREE.Group();   // 轨道面相关对象（现为轨道填充替代，保留空组）
   var labelsG = new THREE.Group();
-  var illumOrbitG = new THREE.Group();
   var sunG = new THREE.Group();
   var shadowG = new THREE.Group();
   dyn.add(arcsG); dyn.add(eqPlaneG); dyn.add(obPlaneG); dyn.add(labelsG);
-  dyn.add(illumOrbitG);
   scene.add(dyn); scene.add(nuG); scene.add(sunG); scene.add(shadowG);
 
-  var solarObjs = { sun: null, glow: null, baseOrbit: null };
+  var solarObjs = { sun: null, glow: null };
 
   // HTML 覆盖层标签：世界坐标锚点 + 对应 DOM 元素
   var axisTips = { x: new THREE.Vector3(), y: new THREE.Vector3(), z: new THREE.Vector3() };
@@ -397,7 +393,7 @@
       shadowG.add(umbraSide);
     }
 
-    shadowG.visible = solarState.showShadowVolume;
+    shadowG.visible = true;
   }
 
   // ---------- 轨道力学 ----------
@@ -550,43 +546,6 @@
   }
 
   // ---------- 轨道场景构建（a/e/i/Ω/ω 变化时调用） ----------
-  function addIlluminationRun(state, points) {
-    if (points.length < 2) return;
-    var line = fatLine(points, STATUS_COLORS[state], null, lineWidthPx + 1);
-    line.material.userData.solarWidthOffset = 1;
-    line.renderOrder = 2;
-    illumOrbitG.add(line);
-  }
-
-  function buildIlluminationOrbit() {
-    clearGroup(illumOrbitG);
-    var B = bases();
-    var firstPoint = posAt(B, 0);
-    var currentState = classifySolarPosition(firstPoint).state;
-    var run = [firstPoint];
-    var sampleCount = 1440;
-
-    for (var sample = 1; sample <= sampleCount; sample++) {
-      var degree = sample * 360 / sampleCount;
-      var point = posAt(B, degree * D2R);
-      var state = classifySolarPosition(point).state;
-      if (state !== currentState) {
-        run.push(point);
-        addIlluminationRun(currentState, run);
-        run = [posAt(B, (sample - 1) * 360 / sampleCount * D2R), point];
-        currentState = state;
-      } else {
-        run.push(point);
-      }
-    }
-    addIlluminationRun(currentState, run);
-
-    illumOrbitG.visible = solarState.showOrbitLighting && elVis.a;
-    if (solarObjs.baseOrbit) {
-      solarObjs.baseOrbit.material.opacity =
-        solarState.showOrbitLighting ? 0.28 : 1;
-    }
-  }
 
   function refreshSolarStatus(position) {
     var result = classifySolarPosition(position);
@@ -601,7 +560,6 @@
   function refreshSolarScene() {
     updateSunVisuals();
     buildShadowVolume();
-    buildIlluminationOrbit();
     refreshSolarStatus(posAt(bases(), els.nu * D2R));
   }
 
@@ -611,10 +569,9 @@
     clearGroup(eqPlaneG);
     clearGroup(obPlaneG);
     clearGroup(labelsG);
-    clearGroup(illumOrbitG);
     fatMats = []; // 宽线材质随场景重建，旧材质引用一并丢弃
     // 清空 dyn 的直接子对象（箭头、轨道线、交点线、标记等），但保留常驻子组
-    var keep = [arcsG, eqPlaneG, obPlaneG, labelsG, illumOrbitG];
+    var keep = [arcsG, eqPlaneG, obPlaneG, labelsG];
     for (var j = dyn.children.length - 1; j >= 0; j--) {
       var c = dyn.children[j];
       if (keep.indexOf(c) < 0) { dyn.remove(c); disposeObj(c); }
@@ -670,8 +627,6 @@
     for (var s = 0; s <= 360; s++) pts.push(posAt(B, s * D2R));
     var orbLine = fatLine(pts, COLORS.a);
     dyn.add(orbLine); elObjs.a.push(orbLine);
-    solarObjs.baseOrbit = orbLine;
-    orbLine.material.transparent = true;
 
     // 轨道填充：用轨道平面局部坐标 (P,Q) 绘制椭圆，再变换到世界坐标系，
     // 保证填充区域与轨道线完全重合
@@ -797,7 +752,6 @@
     document.getElementById("lg-row-per").style.display = elVis.e ? "" : "none";
     document.getElementById("lg-row-apo").style.display = elVis.e ? "" : "none";
     document.getElementById("lg-row-node").style.display = elVis.Om ? "" : "none";
-    illumOrbitG.visible = solarState.showOrbitLighting && elVis.a;
     document.getElementById("lg-row-light-state").style.display =
       elVis.nu ? "" : "none";
     document.getElementById("lg-row-light-visible").style.display =
@@ -952,15 +906,9 @@
   });
   document.getElementById("s-lw").addEventListener("input", function (ev) {
     lineWidthPx = parseFloat(ev.target.value);
-    fatMats.forEach(function (m) {
-      m.linewidth = lineWidthPx + (m.userData.solarWidthOffset || 0);
-    });
+    fatMats.forEach(function (m) { m.linewidth = lineWidthPx; });
   });
 
-  document.getElementById("c-shadow-volume").addEventListener("change", function (ev) {
-    solarState.showShadowVolume = ev.target.checked;
-    shadowG.visible = solarState.showShadowVolume;
-  });
   document.getElementById("c-umbra").addEventListener("change", function (ev) {
     solarState.showUmbra = ev.target.checked;
     buildShadowVolume();
@@ -969,19 +917,10 @@
     solarState.showPenumbra = ev.target.checked;
     buildShadowVolume();
   });
-  document.getElementById("c-orbit-light").addEventListener("change", function (ev) {
-    solarState.showOrbitLighting = ev.target.checked;
-    illumOrbitG.visible = solarState.showOrbitLighting && elVis.a;
-    if (solarObjs.baseOrbit) {
-      solarObjs.baseOrbit.material.opacity =
-        solarState.showOrbitLighting ? 0.28 : 1;
-    }
-  });
   document.getElementById("c-elements").addEventListener("change", function (ev) {
     var show = ev.target.checked;
     ["a", "e", "i", "Om", "w", "nu"].forEach(function (k) { elVis[k] = show; });
     applyElVis();
-    illumOrbitG.visible = solarState.showOrbitLighting && elVis.a;
   });
   document.getElementById("c-arcs").addEventListener("change", function (ev) {
     arcsG.visible = ev.target.checked;
