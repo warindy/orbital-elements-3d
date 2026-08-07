@@ -153,10 +153,6 @@
         <div class="solar-head"><span>太阳高度角</span><span class="val" id="v-sun-el">0°</span></div>
         <input type="range" id="s-sun-el" min="-90" max="90" step="1" value="0">
       </div>
-      <div class="row solar-row">
-        <label class="chk"><input type="checkbox" id="c-shadow-volume" checked> 阴影空间体</label>
-        <label class="chk"><input type="checkbox" id="c-orbit-light" checked> 光照分段</label>
-      </div>
     </div>
   </details>
 
@@ -201,8 +197,14 @@
     <label style="color:#a9bce4;font-size:12px">速度 <input type="range" id="s-speed" min="0.2" max="6" step="0.1" value="1" style="width:70px;vertical-align:middle"></label>
   </div>
   <div class="row">
-    <label class="chk"><input type="checkbox" id="c-arcs" checked> 角度标注</label>
+    <label class="chk"><input type="checkbox" id="c-elements" checked> 六根数</label>
     <label class="chk"><input type="checkbox" id="c-eqplane" checked> 赤道面</label>
+    <label class="chk"><input type="checkbox" id="c-shadow-volume" checked> 阴影空间体</label>
+    <label class="chk"><input type="checkbox" id="c-orbit-light" checked> 光照分段</label>
+    <label class="chk"><input type="checkbox" id="c-penumbra"> 半影</label>
+  </div>
+  <div class="row">
+    <label class="chk"><input type="checkbox" id="c-arcs" checked> 角度标注</label>
     <label class="chk"><input type="checkbox" id="c-labels" checked> 文字</label>
     <label style="color:#a9bce4;font-size:12px">线宽 <input type="range" id="s-lw" min="1" max="6" step="0.5" value="2" style="width:64px;vertical-align:middle"></label>
     <button class="btn" id="btn-view">重置视角</button>
@@ -242,8 +244,6 @@
 <div class="axis-label sym-label" id="el-i" style="color:#ffb300;font-size:18px;font-style:italic">i</div>
 <div class="axis-label sym-label" id="el-w" style="color:#b388ff;font-size:18px">ω</div>
 <div class="axis-label sym-label" id="el-nu" style="color:#ff8a80;font-size:18px">ν</div>
-<div class="axis-label zone-label" id="zone-umbra" style="color:#9aa9c3">本影</div>
-<div class="axis-label zone-label" id="zone-penumbra" style="color:#ffcc80">半影</div>
 
 <script src="libs/three.min.js"></script>
 <script src="libs/LineSegmentsGeometry.js"></script>

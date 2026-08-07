@@ -21,7 +21,8 @@
     azimuthDeg: 180,
     elevationDeg: 0,
     showShadowVolume: true,
-    showOrbitLighting: true
+    showOrbitLighting: true,
+    showPenumbra: false
   };
 
   var STATUS_COLORS = {
@@ -118,11 +119,6 @@
     w: document.getElementById("el-w"),
     nu: document.getElementById("el-nu")
   };
-  var solarAnchors = { umbra: null, penumbra: null };
-  var solarLabelEls = {
-    umbra: document.getElementById("zone-umbra"),
-    penumbra: document.getElementById("zone-penumbra")
-  };
   var projTmp = new THREE.Vector3();
 
   // 六根数显示/隐藏状态（点击左侧面板标题行切换）与对应的场景对象
@@ -160,21 +156,6 @@
       el.style.display = "block";
       el.style.left = ((cx + 1) / 2 * w) + "px";
       el.style.top = ((1 - cy) / 2 * h) + "px";
-    });
-    ["umbra", "penumbra"].forEach(function (k) {
-      var el = solarLabelEls[k], anchor = solarAnchors[k];
-      if (!anchor || !labelsG.visible || !shadowG.visible) {
-        el.style.display = "none";
-        return;
-      }
-      projTmp.copy(anchor).project(camera);
-      if (projTmp.z > 1 || Math.abs(projTmp.x) > 1 || Math.abs(projTmp.y) > 1) {
-        el.style.display = "none";
-        return;
-      }
-      el.style.display = "block";
-      el.style.left = ((projTmp.x + 1) / 2 * w) + "px";
-      el.style.top = ((1 - projTmp.y) / 2 * h) + "px";
     });
     // 打开的符号说明跟随符号移动；符号被隐藏时自动关闭
     if (openSym) {
@@ -362,26 +343,6 @@
     return new THREE.BufferGeometry().setFromPoints(vertices);
   }
 
-  // 锥体端面：接近端用反向圆，让 DoubleSide 朝向正确；远端正常朝向
-  function frustumCaps(radiusNear, radiusFar, length, segments) {
-    var near = new THREE.Mesh(
-      new THREE.CircleGeometry(radiusNear, segments),
-      new THREE.MeshBasicMaterial({
-        transparent: true, opacity: 0.38,
-        side: THREE.DoubleSide, depthWrite: false
-      }));
-    near.position.set(0, 0, 0);
-    near.rotation.x = Math.PI; // 法向朝 -Z
-    var far = new THREE.Mesh(
-      new THREE.CircleGeometry(radiusFar, segments),
-      new THREE.MeshBasicMaterial({
-        transparent: true, opacity: 0.38,
-        side: THREE.DoubleSide, depthWrite: false
-      }));
-    far.position.set(0, 0, length);
-    return { near: near, far: far };
-  }
-
   function shadowFrame(axis) {
     var helper = Math.abs(axis.z) < 0.9 ?
       new THREE.Vector3(0, 0, 1) : new THREE.Vector3(1, 0, 0);
@@ -398,7 +359,6 @@
 
   function buildShadowVolume() {
     clearGroup(shadowG);
-    solarAnchors.umbra = solarAnchors.penumbra = null;
 
     var axis = sunDirectionVector().multiplyScalar(-1);
     var length = Math.min(
@@ -408,30 +368,23 @@
     var rotation = new THREE.Quaternion().setFromUnitVectors(
       new THREE.Vector3(0, 0, 1), axis);
 
-    // 半影：琥珀色半透明锥壳 + 封口
-    var penumbraMat = new THREE.MeshBasicMaterial({
-      color: 0xffb627, transparent: true, opacity: 0.38,
-      side: THREE.DoubleSide, depthWrite: false
-    });
-    var penumbraSide = new THREE.Mesh(
-      frustumSideGeometry(RE, endRadii.penumbraKm, length, 64),
-      penumbraMat);
-    penumbraSide.quaternion.copy(rotation);
-    penumbraSide.renderOrder = -5;
-    shadowG.add(penumbraSide);
-    var penumbraCaps = frustumCaps(RE, endRadii.penumbraKm, length, 64);
-    penumbraCaps.near.material = penumbraMat;
-    penumbraCaps.far.material = penumbraMat;
-    penumbraCaps.near.quaternion.copy(rotation);
-    penumbraCaps.far.position.applyQuaternion(rotation);
-    penumbraCaps.near.renderOrder = -5;
-    penumbraCaps.far.renderOrder = -5;
-    shadowG.add(penumbraCaps.near);
-    shadowG.add(penumbraCaps.far);
+    // 半影：仅在打开时显示
+    if (solarState.showPenumbra) {
+      var penumbraMat = new THREE.MeshBasicMaterial({
+        color: 0xffb627, transparent: true, opacity: 0.38,
+        side: THREE.DoubleSide, depthWrite: false
+      });
+      var penumbraSide = new THREE.Mesh(
+        frustumSideGeometry(RE, endRadii.penumbraKm, length, 64),
+        penumbraMat);
+      penumbraSide.quaternion.copy(rotation);
+      penumbraSide.renderOrder = -5;
+      shadowG.add(penumbraSide);
+    }
 
-    // 本影：近黑锥壳 + 封口
+    // 本影：深半透明蓝灰 + 明显轮廓
     var umbraMat = new THREE.MeshBasicMaterial({
-      color: 0x0a101c, transparent: true, opacity: 0.70,
+      color: 0x1a2540, transparent: true, opacity: 0.82,
       side: THREE.DoubleSide, depthWrite: false
     });
     var umbraSide = new THREE.Mesh(
@@ -440,48 +393,7 @@
     umbraSide.quaternion.copy(rotation);
     umbraSide.renderOrder = -4;
     shadowG.add(umbraSide);
-    var umbraCaps = frustumCaps(RE, endRadii.umbraKm, length, 64);
-    umbraCaps.near.material = umbraMat;
-    umbraCaps.far.material = umbraMat;
-    umbraCaps.near.quaternion.copy(rotation);
-    umbraCaps.far.position.applyQuaternion(rotation);
-    umbraCaps.near.renderOrder = -4;
-    umbraCaps.far.renderOrder = -4;
-    shadowG.add(umbraCaps.near);
-    shadowG.add(umbraCaps.far);
 
-    var frame = shadowFrame(axis);
-    [0, Math.PI].forEach(function (angle) {
-      shadowG.add(fatLine([
-        shadowPoint(axis, frame, 0, RE, angle),
-        shadowPoint(axis, frame, length, endRadii.penumbraKm, angle)
-      ], 0xffdca3, null, 1.5));
-      shadowG.add(fatLine([
-        shadowPoint(axis, frame, 0, RE, angle),
-        shadowPoint(axis, frame, length, endRadii.umbraKm, angle)
-      ], 0x9aadff, null, 2.2));
-    });
-
-    var ringX = length * 0.55;
-    var ringCenter = axis.clone().multiplyScalar(ringX);
-    var ringRadii = SolarShadow.coneRadii(ringX);
-    var penumbraRing = fatLine(
-      circlePts(ringCenter, frame.u, frame.v, ringRadii.penumbraKm, 96),
-      0xffd166, null, 2.5);
-    penumbraRing.renderOrder = -2;
-    shadowG.add(penumbraRing);
-    var umbraRing = fatLine(
-      circlePts(ringCenter, frame.u, frame.v, ringRadii.umbraKm, 96),
-      0xe8edf5, null, 2.5);
-    umbraRing.renderOrder = -1;
-    shadowG.add(umbraRing);
-
-    var umbraLabelRadii = SolarShadow.coneRadii(length * 0.48);
-    var penumbraLabelRadii = SolarShadow.coneRadii(length * 0.62);
-    solarAnchors.umbra = shadowPoint(
-      axis, frame, length * 0.48, umbraLabelRadii.umbraKm * 0.35, 0);
-    solarAnchors.penumbra = shadowPoint(
-      axis, frame, length * 0.62, penumbraLabelRadii.penumbraKm * 1.05, 0);
     shadowG.visible = solarState.showShadowVolume;
   }
 
@@ -1046,6 +958,10 @@
     solarState.showShadowVolume = ev.target.checked;
     shadowG.visible = solarState.showShadowVolume;
   });
+  document.getElementById("c-penumbra").addEventListener("change", function (ev) {
+    solarState.showPenumbra = ev.target.checked;
+    buildShadowVolume();
+  });
   document.getElementById("c-orbit-light").addEventListener("change", function (ev) {
     solarState.showOrbitLighting = ev.target.checked;
     illumOrbitG.visible = solarState.showOrbitLighting && elVis.a;
@@ -1053,6 +969,12 @@
       solarObjs.baseOrbit.material.opacity =
         solarState.showOrbitLighting ? 0.28 : 1;
     }
+  });
+  document.getElementById("c-elements").addEventListener("change", function (ev) {
+    var show = ev.target.checked;
+    ["a", "e", "i", "Om", "w", "nu"].forEach(function (k) { elVis[k] = show; });
+    applyElVis();
+    illumOrbitG.visible = solarState.showOrbitLighting && elVis.a;
   });
   document.getElementById("c-arcs").addEventListener("change", function (ev) {
     arcsG.visible = ev.target.checked;
