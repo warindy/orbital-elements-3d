@@ -22,6 +22,7 @@
     elevationDeg: 0,
     showShadowVolume: true,
     showOrbitLighting: true,
+    showUmbra: true,
     showPenumbra: false
   };
 
@@ -382,17 +383,19 @@
       shadowG.add(penumbraSide);
     }
 
-    // 本影：深半透明蓝灰 + 明显轮廓
-    var umbraMat = new THREE.MeshBasicMaterial({
-      color: 0x1a2540, transparent: true, opacity: 0.82,
-      side: THREE.DoubleSide, depthWrite: false
-    });
-    var umbraSide = new THREE.Mesh(
-      frustumSideGeometry(RE, endRadii.umbraKm, length, 64),
-      umbraMat);
-    umbraSide.quaternion.copy(rotation);
-    umbraSide.renderOrder = -4;
-    shadowG.add(umbraSide);
+    // 本影：仅在打开时显示
+    if (solarState.showUmbra) {
+      var umbraMat = new THREE.MeshBasicMaterial({
+        color: 0x1a2540, transparent: true, opacity: 0.82,
+        side: THREE.DoubleSide, depthWrite: false
+      });
+      var umbraSide = new THREE.Mesh(
+        frustumSideGeometry(RE, endRadii.umbraKm, length, 64),
+        umbraMat);
+      umbraSide.quaternion.copy(rotation);
+      umbraSide.renderOrder = -4;
+      shadowG.add(umbraSide);
+    }
 
     shadowG.visible = solarState.showShadowVolume;
   }
@@ -957,6 +960,10 @@
   document.getElementById("c-shadow-volume").addEventListener("change", function (ev) {
     solarState.showShadowVolume = ev.target.checked;
     shadowG.visible = solarState.showShadowVolume;
+  });
+  document.getElementById("c-umbra").addEventListener("change", function (ev) {
+    solarState.showUmbra = ev.target.checked;
+    buildShadowVolume();
   });
   document.getElementById("c-penumbra").addEventListener("change", function (ev) {
     solarState.showPenumbra = ev.target.checked;
