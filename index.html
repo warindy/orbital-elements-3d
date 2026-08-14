@@ -42,6 +42,20 @@
   .solar-row { margin: 7px 0 0; }
   #lg-light-state { color: #fff176; }
   #lg-light-visible { color: #a5f3fc; }
+  .model-box { --c: #8bd5ff; margin-bottom: 14px; border: 1px solid rgba(139,213,255,.18);
+    border-radius: 10px; background: rgba(139,213,255,.035); overflow: hidden; }
+  .model-box summary { padding: 8px 11px; color: #b9e6ff; cursor: pointer;
+    user-select: none; font-weight: 600; }
+  .model-body { padding: 0 11px 10px; }
+  .model-actions { display: flex; gap: 7px; margin: 3px 0 6px; }
+  .file-btn { display: inline-block; background: rgba(80, 150, 205, .22); color: #d5f1ff;
+    border: 1px solid rgba(139,213,255,.32); border-radius: 8px; padding: 5px 10px;
+    font-size: 12px; cursor: pointer; }
+  .file-btn:hover { background: rgba(80, 150, 205, .4); }
+  #sat-model-status { min-height: 18px; color: #8ea2c9; font-size: 11.5px;
+    overflow-wrap: anywhere; }
+  #sat-model-status.error { color: #ff8a80; }
+  .model-formats { color: #667ba5; font-size: 10.5px; margin-bottom: 6px; }
   .zone-label { display: none; font-size: 12px; font-weight: 700; letter-spacing: .04em;
     padding: 3px 8px; border: 1px solid; border-radius: 7px; box-shadow: 0 2px 9px rgba(0,0,0,.35); }
   #zone-umbra { background: rgba(3, 7, 18, .9); border-color: rgba(232,237,245,.8); }
@@ -156,6 +170,24 @@
     </div>
   </details>
 
+  <details class="model-box">
+    <summary>◈ 卫星模型</summary>
+    <div class="model-body">
+      <div class="model-actions">
+        <label class="file-btn" for="sat-model-file">选择几何文件</label>
+        <input id="sat-model-file" type="file" hidden
+          accept=".step,.stp,.iges,.igs,.brep,.brp,.stl,.obj">
+        <button class="btn" id="btn-sat-reset" type="button">恢复默认</button>
+      </div>
+      <div class="model-formats">STEP / IGES / BREP / STL / OBJ · 支持直接打开 · 文件仅在本机处理</div>
+      <div id="sat-model-status">默认球体</div>
+      <div class="solar-slider">
+        <div class="solar-head"><span>显示尺寸</span><span class="val" id="v-sat-size">1.00×</span></div>
+        <input type="range" id="s-sat-size" min="0.25" max="4" step="0.05" value="1">
+      </div>
+    </div>
+  </details>
+
   <div class="ctrl" id="ctrl-a" style="--c:#4dd0e1">
     <div class="ctrl-head" title="点击显示/隐藏对应图形"><span class="dot"></span><span class="name">半长轴 <span class="sym">a</span></span><span class="val" id="v-a"></span></div>
     <input type="range" id="s-a" min="6600" max="60000" step="50">
@@ -251,7 +283,9 @@
 <script src="libs/Line2.js"></script>
 <script src="libs/LineMaterial.js"></script>
 <script src="libs/OrbitControls.js"></script>
+<script src="libs/occt-import-js.js"></script>
 <script src="solar-shadow.js"></script>
+<script src="satellite-model.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

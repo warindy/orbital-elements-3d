@@ -1,2 +1,4 @@
 .superpowers/
 .worktrees/
+.DS_Store
+test-models/

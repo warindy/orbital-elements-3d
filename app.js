@@ -16,6 +16,8 @@
   var playing = false;
   var animSpeed = 1;
   var M0 = 0;
+  var satelliteScale = 1;
+  var satelliteLoadToken = 0;
 
   var solarState = {
     azimuthDeg: 180,
@@ -24,11 +26,6 @@
     showPenumbra: false
   };
 
-  var STATUS_COLORS = {
-    lit: 0xfff176,
-    penumbra: 0xffb74d,
-    umbra: 0x60708a
-  };
   var STATUS_CSS = {
     lit: "#fff176",
     penumbra: "#ffb74d",
@@ -472,12 +469,13 @@
   var nuObjs = {};
 
   function initNu() {
+    // 轨道参数变化会重建标注，但已导入的卫星模型应继续保留。
+    var satellite = nuObjs.sat || null;
+    if (satellite && satellite.parent === nuG) nuG.remove(satellite);
     clearGroup(nuG);
     nuObjs = {};
 
-    var sat = new THREE.Mesh(
-      new THREE.SphereGeometry(1, 20, 14),
-      new THREE.MeshBasicMaterial({ color: 0xfff176 }));
+    var sat = satellite || SatelliteModel.createDefault();
     nuG.add(sat); nuObjs.sat = sat;
 
     var V0 = new THREE.Vector3();
@@ -502,7 +500,7 @@
     var pos = posAt(B, nuRad);
 
     // 卫星球体缩放（几何体半径固定为 1，只调 scale，避免每帧重建）
-    nuObjs.sat.scale.setScalar(markerSize * 0.037);
+    nuObjs.sat.scale.setScalar(markerSize * 0.037 * satelliteScale);
     nuObjs.sat.position.copy(pos);
     nuObjs.sat.visible = elVis.nu;
 
@@ -549,7 +547,7 @@
 
   function refreshSolarStatus(position) {
     var result = classifySolarPosition(position);
-    if (nuObjs.sat) nuObjs.sat.material.color.setHex(STATUS_COLORS[result.state]);
+    SatelliteModel.applySolarState(nuObjs.sat, result.state);
     document.getElementById("lg-light-dot").style.background = STATUS_CSS[result.state];
     document.getElementById("lg-light-state").textContent = STATUS_TEXT[result.state];
     document.getElementById("lg-light-state").style.color = STATUS_CSS[result.state];
@@ -590,6 +588,7 @@
     var Y = new THREE.Vector3(0, 1, 0);
     var Z = new THREE.Vector3(0, 0, 1);
     var V0 = new THREE.Vector3();
+    var obPlaneCol = 0x2c4a55;
     var eqR = Math.max(RE * 2.4, els.a * (1 + els.e) * 1.06);
 
     var refDisc = new THREE.Mesh(
@@ -650,7 +649,6 @@
     dyn.add(orbFill); elObjs.a.push(orbFill);
 
     // ---- 原独立轨道面已移除：改由轨道椭圆填充同时表示轨道区域与轨道面 ----
-    var obPlaneCol = 0x2c4a55;
 
     // 交点线：端点取轨道与赤道面的实际交点（升交点 / 降交点），
     // 不再延伸到圆盘边缘，避免节点线比轨道本身还长
@@ -907,6 +905,64 @@
   document.getElementById("s-lw").addEventListener("input", function (ev) {
     lineWidthPx = parseFloat(ev.target.value);
     fatMats.forEach(function (m) { m.linewidth = lineWidthPx; });
+  });
+
+  function setSatelliteStatus(message, isError) {
+    var status = document.getElementById("sat-model-status");
+    status.textContent = message;
+    status.classList.toggle("error", !!isError);
+  }
+
+  function satelliteLoadErrorMessage(error, file) {
+    var detail = error && error.message ? error.message : String(error || "");
+    if (/fetch|wasm|webassembly|network/i.test(detail))
+      return "无法加载 " + file.name + "：CAD 解析器未能启动，请确认项目文件完整。";
+    return "无法加载 " + file.name + (detail ? "：" + detail : "");
+  }
+
+  function replaceSatelliteModel(model, label) {
+    var previous = nuObjs.sat;
+    if (previous && previous.parent) previous.parent.remove(previous);
+    if (previous) disposeObj(previous);
+    nuObjs.sat = model;
+    nuG.add(model);
+    setSatelliteStatus(label, false);
+    refreshNu();
+  }
+
+  function setSatelliteScale(value) {
+    satelliteScale = value;
+    document.getElementById("s-sat-size").value = value;
+    document.getElementById("v-sat-size").textContent = value.toFixed(2) + "×";
+  }
+
+  document.getElementById("sat-model-file").addEventListener("change", function (ev) {
+    var file = ev.target.files && ev.target.files[0];
+    if (!file) return;
+    var token = ++satelliteLoadToken;
+    setSatelliteStatus("正在读取并三角化 " + file.name + "…", false);
+    SatelliteModel.load(file).then(function (model) {
+      if (token !== satelliteLoadToken) { disposeObj(model); return; }
+      // CAD 模型按包围盒归一化后，1× 在全轨道构图中仍只有几个像素。
+      // 导入时默认放大，确保结构一眼可见；用户仍可通过滑块继续调整。
+      setSatelliteScale(3);
+      replaceSatelliteModel(model, "已加载：" + file.name);
+    }).catch(function (error) {
+      if (token !== satelliteLoadToken) return;
+      setSatelliteStatus(satelliteLoadErrorMessage(error, file), true);
+    });
+  });
+
+  document.getElementById("s-sat-size").addEventListener("input", function (ev) {
+    setSatelliteScale(parseFloat(ev.target.value));
+    refreshNu();
+  });
+
+  document.getElementById("btn-sat-reset").addEventListener("click", function () {
+    satelliteLoadToken++;
+    document.getElementById("sat-model-file").value = "";
+    setSatelliteScale(1);
+    replaceSatelliteModel(SatelliteModel.createDefault(), "默认球体");
   });
 
   document.getElementById("c-umbra").addEventListener("change", function (ev) {
