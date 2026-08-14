@@ -20,10 +20,11 @@
   var satelliteLoadToken = 0;
   var attitudeState = { reference: "lvlh", roll: 0, pitch: 0, yaw: 0 };
   var showBodyAxes = true;
+  var initialSolarDate = new Date();
+  initialSolarDate.setUTCHours(12, 0, 0, 0);
 
   var solarState = {
-    azimuthDeg: 180,
-    elevationDeg: 0,
+    utcDate: initialSolarDate,
     showUmbra: true,
     showPenumbra: false
   };
@@ -182,8 +183,7 @@
   }
 
   function sunDirectionVector() {
-    var d = SolarShadow.directionFromAngles(
-      solarState.azimuthDeg, solarState.elevationDeg);
+    var d = SolarShadow.directionFromDate(solarState.utcDate);
     return new THREE.Vector3(d.x, d.y, d.z);
   }
 
@@ -794,13 +794,18 @@
       document.getElementById("v-" + k).textContent = d[1](els[k]);
     });
   }
+  var solarDatePicker = null;
+  function solarDateString() {
+    return solarState.utcDate.toISOString().slice(0, 10);
+  }
+  function solarDateForPicker() {
+    return new Date(
+      solarState.utcDate.getUTCFullYear(),
+      solarState.utcDate.getUTCMonth(),
+      solarState.utcDate.getUTCDate());
+  }
   function refreshSolarVals() {
-    document.getElementById("s-sun-az").value = solarState.azimuthDeg;
-    document.getElementById("v-sun-az").textContent =
-      solarState.azimuthDeg.toFixed(0) + "°";
-    document.getElementById("s-sun-el").value = solarState.elevationDeg;
-    document.getElementById("v-sun-el").textContent =
-      solarState.elevationDeg.toFixed(0) + "°";
+    document.getElementById("s-sun-date").value = solarDateString();
   }
   sliderDefs.forEach(function (d) {
     var k = d[0];
@@ -813,17 +818,41 @@
     });
   });
 
-  document.getElementById("s-sun-az").addEventListener("input", function (ev) {
-    solarState.azimuthDeg = parseFloat(ev.target.value);
-    document.getElementById("v-sun-az").textContent =
-      solarState.azimuthDeg.toFixed(0) + "°";
-    refreshSolarScene();
+  var solarDateLocale = {
+    days: ["周日", "周一", "周二", "周三", "周四", "周五", "周六"],
+    daysShort: ["日", "一", "二", "三", "四", "五", "六"],
+    daysMin: ["日", "一", "二", "三", "四", "五", "六"],
+    months: ["一月", "二月", "三月", "四月", "五月", "六月",
+      "七月", "八月", "九月", "十月", "十一月", "十二月"],
+    monthsShort: ["1月", "2月", "3月", "4月", "5月", "6月",
+      "7月", "8月", "9月", "10月", "11月", "12月"],
+    today: "今天",
+    clear: "清除",
+    dateFormat: "yyyy-MM-dd",
+    timeFormat: "HH:mm",
+    firstDay: 1
+  };
+  solarDatePicker = new AirDatepicker("#s-sun-date", {
+    locale: solarDateLocale,
+    dateFormat: "yyyy-MM-dd",
+    selectedDates: [solarDateForPicker()],
+    startDate: solarDateForPicker(),
+    autoClose: true,
+    timepicker: false,
+    toggleSelected: false,
+    navTitles: {
+      days: "MMMM <i>yyyy</i>",
+      months: "yyyy 年",
+      years: "yyyy1 - yyyy2"
+    },
+    onSelect: function (selection) {
+      if (!selection.formattedDate) return;
+      solarState.utcDate = new Date(selection.formattedDate + "T12:00:00Z");
+      refreshSolarScene();
+    }
   });
-  document.getElementById("s-sun-el").addEventListener("input", function (ev) {
-    solarState.elevationDeg = parseFloat(ev.target.value);
-    document.getElementById("v-sun-el").textContent =
-      solarState.elevationDeg.toFixed(0) + "°";
-    refreshSolarScene();
+  renderer.domElement.addEventListener("pointerdown", function () {
+    if (solarDatePicker.visible) solarDatePicker.hide();
   });
 
   // 点击根数标题行：显示/隐藏对应图形与标签

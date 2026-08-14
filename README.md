@@ -1,6 +1,11 @@
 # orbital-elements-3d
 
-An interactive 3D visualization of the Keplerian orbital elements (`a, e, i, Ω, ω, ν`) built with Three.js. Drag the sliders to see the geometric meaning of each element, then adjust the Sun direction to inspect the illuminated orbit, penumbra transition, Earth umbra, and live satellite illumination state. Geocentric inertial frame, units in km.
+An interactive 3D visualization of the Keplerian orbital elements (`a, e, i, Ω, ω, ν`) built with Three.js. Drag the sliders to see the geometric meaning of each element, then select a UTC date to inspect the illuminated orbit, penumbra transition, Earth umbra, and live satellite illumination state. Geocentric inertial frame, units in km.
+
+The Sun direction is derived at 12:00 UTC on the selected date with the approximate
+geocentric solar model in NASA TM-105185, rather than entered as two manual
+angles. The vendored Air Datepicker calendar provides date, month, and year
+views, and closes after selection or when clicking outside it.
 
 The satellite marker can be replaced with a local custom geometry file. STEP/STP,
 IGES/IGS, BREP/BRP, STL, and OBJ are supported. CAD files are tessellated locally in
@@ -40,3 +45,6 @@ MIT. The vendored Three.js (r128) under `libs/` retains its own MIT license. The
 The vendored `occt-import-js` and OpenCascade WebAssembly components retain
 their LGPL-2.1/OpenCascade licenses; the corresponding notices are included in
 `libs/license.occt-import-js.txt` and `libs/license.occt.txt`.
+
+The vendored Air Datepicker 3.6.0 component retains its MIT license; its notice
+is included in `libs/license.air-datepicker.txt`.

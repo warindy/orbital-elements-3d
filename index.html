@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>轨道六根数 · 交互式 3D 演示</title>
+<link rel="stylesheet" href="libs/air-datepicker.css">
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { width: 100%; height: 100%; overflow: hidden; background: #0b1020;
@@ -44,6 +45,31 @@
   .solar-head { display: flex; color: #a9bce4; font-size: 12px; }
   .solar-head .val { color: #ffe082; }
   .solar-row { margin: 7px 0 0; }
+  .solar-date { width: 100%; margin-top: 6px; padding: 6px 8px;
+    color: #fff3c4; color-scheme: dark; background: rgba(35,31,24,.75);
+    border: 1px solid rgba(255,212,92,.28); border-radius: 7px; font-size: 12px; }
+  .air-datepicker {
+    --adp-font-family: -apple-system, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    --adp-font-size: 12px; --adp-width: 292px; --adp-padding: 6px;
+    --adp-z-index: 99999; --adp-background-color: #111a30;
+    --adp-background-color-hover: #263656; --adp-background-color-active: #314467;
+    --adp-color: #dfe7ff; --adp-color-secondary: #667ba5;
+    --adp-color-other-month: #536382; --adp-color-other-month-hover: #8ea2c9;
+    --adp-color-current-date: #8bd5ff; --adp-border-color: rgba(255,212,92,.25);
+    --adp-border-color-inner: rgba(139,213,255,.13); --adp-border-radius: 9px;
+    --adp-nav-arrow-color: #a9bce4; --adp-nav-color-secondary: #8bd5ff;
+    --adp-day-name-color: #8ea2c9; --adp-cell-background-color-selected: #ffd45c;
+    --adp-cell-background-color-selected-hover: #ffe082; --adp-cell-border-radius: 7px;
+    --adp-day-cell-height: 34px; --adp-month-cell-height: 42px;
+    --adp-year-cell-height: 42px;
+    box-shadow: 0 10px 28px rgba(0,0,0,.55);
+  }
+  .air-datepicker--pointer::after { background: #111a30; }
+  .air-datepicker-nav--title { color: #dfe7ff; font-size: 13px; font-weight: 600; }
+  .air-datepicker-body--day-name { font-size: 11px; font-weight: 600; }
+  .air-datepicker-cell { font-size: 12px; }
+  .air-datepicker-cell.-selected-, .air-datepicker-cell.-selected-.-current- {
+    color: #151927; }
   #lg-light-state { color: #fff176; }
   #lg-light-visible { color: #a5f3fc; }
   .model-box { --c: #8bd5ff; margin-bottom: 14px; border: 1px solid rgba(139,213,255,.18);
@@ -178,12 +204,9 @@
     <summary>☀ 太阳与阴影</summary>
     <div class="solar-body">
       <div class="solar-slider">
-        <div class="solar-head"><span>太阳方位角</span><span class="val" id="v-sun-az">180°</span></div>
-        <input type="range" id="s-sun-az" min="0" max="360" step="1" value="180">
-      </div>
-      <div class="solar-slider">
-        <div class="solar-head"><span>太阳高度角</span><span class="val" id="v-sun-el">0°</span></div>
-        <input type="range" id="s-sun-el" min="-90" max="90" step="1" value="0">
+        <label class="solar-head" for="s-sun-date"><span>UTC 日期</span></label>
+        <input class="solar-date" type="text" id="s-sun-date" readonly>
+        <div class="model-formats">按所选日期当天 12:00 UTC 计算地心惯性系太阳方向</div>
       </div>
     </div>
   </details>
@@ -329,10 +352,11 @@
 <script src="libs/Line2.js"></script>
 <script src="libs/LineMaterial.js"></script>
 <script src="libs/OrbitControls.js"></script>
+<script src="libs/air-datepicker.js"></script>
 <script src="libs/occt-import-js.js"></script>
-<script src="solar-shadow.js"></script>
+<script src="solar-shadow.js?v=2"></script>
 <script src="satellite-model.js"></script>
 <script src="satellite-attitude.js"></script>
-<script src="app.js"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>

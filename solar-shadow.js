@@ -39,6 +39,25 @@
     };
   }
 
+  // Approximate geocentric Sun direction in the equatorial frame of date.
+  // Formula: NASA TM-105185, section 2.6.2 (Sun Model).
+  function directionFromDate(date) {
+    var instant = date instanceof Date ? date : new Date(date);
+    if (!isFinite(instant.getTime())) throw new Error("太阳日期无效");
+    var daysSinceJ2000 = instant.getTime() / 86400000 + 2440587.5 - 2451545;
+    var meanLongitude = (280.460 + 0.9856474 * daysSinceJ2000) * D2R;
+    var meanAnomaly = (357.528 + 0.9856003 * daysSinceJ2000) * D2R;
+    var eclipticLongitude = meanLongitude +
+      1.915 * D2R * Math.sin(meanAnomaly) +
+      0.020 * D2R * Math.sin(2 * meanAnomaly);
+    var obliquity = (23.439 - 0.0000004 * daysSinceJ2000) * D2R;
+    return {
+      x: Math.cos(eclipticLongitude),
+      y: Math.sin(eclipticLongitude) * Math.cos(obliquity),
+      z: Math.sin(eclipticLongitude) * Math.sin(obliquity)
+    };
+  }
+
   function coneRadii(axialDistanceKm) {
     var x = Math.max(0, axialDistanceKm);
     return {
@@ -99,6 +118,7 @@
     },
     UMBRA_LENGTH_KM: UMBRA_LENGTH_KM,
     directionFromAngles: directionFromAngles,
+    directionFromDate: directionFromDate,
     coneRadii: coneRadii,
     classifyPosition: classifyPosition
   };
