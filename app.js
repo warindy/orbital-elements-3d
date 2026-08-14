@@ -18,6 +18,8 @@
   var M0 = 0;
   var satelliteScale = 1;
   var satelliteLoadToken = 0;
+  var attitudeState = { reference: "lvlh", roll: 0, pitch: 0, yaw: 0 };
+  var showBodyAxes = true;
 
   var solarState = {
     azimuthDeg: 180,
@@ -499,9 +501,10 @@
     var nuRad = els.nu * D2R;
     var pos = posAt(B, nuRad);
 
-    // 卫星球体缩放（几何体半径固定为 1，只调 scale，避免每帧重建）
+    // 卫星视觉缩放与姿态（避免在动画中重建模型几何体）
     nuObjs.sat.scale.setScalar(markerSize * 0.037 * satelliteScale);
     nuObjs.sat.position.copy(pos);
+    SatelliteAttitude.applyTo(nuObjs.sat, pos, B.W, attitudeState);
     nuObjs.sat.visible = elVis.nu;
 
     // 矢径
@@ -936,6 +939,39 @@
     document.getElementById("v-sat-size").textContent = value.toFixed(2) + "×";
   }
 
+  function setAttitudeAngles(value) {
+    ["roll", "pitch", "yaw"].forEach(function (key) {
+      attitudeState[key] = value;
+      document.getElementById("s-att-" + key).value = value;
+      document.getElementById("v-att-" + key).textContent = value.toFixed(0) + "°";
+    });
+  }
+
+  ["roll", "pitch", "yaw"].forEach(function (key) {
+    document.getElementById("s-att-" + key).addEventListener("input", function (ev) {
+      attitudeState[key] = parseFloat(ev.target.value);
+      document.getElementById("v-att-" + key).textContent =
+        attitudeState[key].toFixed(0) + "°";
+      refreshNu();
+    });
+  });
+
+  document.getElementById("att-reference").addEventListener("change", function (ev) {
+    attitudeState.reference = ev.target.value;
+    refreshNu();
+  });
+
+  document.getElementById("btn-att-reset").addEventListener("click", function () {
+    setAttitudeAngles(0);
+    refreshNu();
+  });
+
+  document.getElementById("c-body-axes").addEventListener("change", function (ev) {
+    showBodyAxes = ev.target.checked;
+    var axes = nuObjs.sat && nuObjs.sat.getObjectByName("satellite-body-axes");
+    if (axes) axes.visible = showBodyAxes;
+  });
+
   document.getElementById("sat-model-file").addEventListener("change", function (ev) {
     var file = ev.target.files && ev.target.files[0];
     if (!file) return;
@@ -946,6 +982,9 @@
       // CAD 模型按包围盒归一化后，1× 在全轨道构图中仍只有几个像素。
       // 导入时默认放大，确保结构一眼可见；用户仍可通过滑块继续调整。
       setSatelliteScale(3);
+      var axes = SatelliteAttitude.createBodyAxes();
+      axes.visible = showBodyAxes;
+      model.add(axes);
       replaceSatelliteModel(model, "已加载：" + file.name);
     }).catch(function (error) {
       if (token !== satelliteLoadToken) return;

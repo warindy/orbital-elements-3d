@@ -56,6 +56,20 @@
     overflow-wrap: anywhere; }
   #sat-model-status.error { color: #ff8a80; }
   .model-formats { color: #667ba5; font-size: 10.5px; margin-bottom: 6px; }
+  .model-section-title { margin: 3px 0 7px; color: #b9e6ff; font-size: 12px;
+    font-weight: 700; letter-spacing: .05em; }
+  .model-section-title.divided { margin-top: 12px; padding-top: 10px;
+    border-top: 1px solid rgba(139,213,255,.14); }
+  .attitude-select { width: 100%; margin: 5px 0 7px; padding: 6px 8px;
+    color: #d5f1ff; background: rgba(22,34,60,.95); border: 1px solid rgba(139,213,255,.28);
+    border-radius: 7px; font-size: 12px; }
+  .mini-action { margin-top: 8px; }
+  .elements-box { margin-bottom: 14px; border: 1px solid rgba(77,208,225,.18);
+    border-radius: 10px; background: rgba(77,208,225,.025); overflow: hidden; }
+  .elements-box summary { padding: 8px 11px; color: #a5f3fc; cursor: pointer;
+    user-select: none; font-weight: 600; }
+  .elements-body { padding: 3px 8px 0; }
+  .elements-body .ctrl:last-child { margin-bottom: 8px; }
   .zone-label { display: none; font-size: 12px; font-weight: 700; letter-spacing: .04em;
     padding: 3px 8px; border: 1px solid; border-radius: 7px; box-shadow: 0 2px 9px rgba(0,0,0,.35); }
   #zone-umbra { background: rgba(3, 7, 18, .9); border-color: rgba(232,237,245,.8); }
@@ -171,8 +185,9 @@
   </details>
 
   <details class="model-box">
-    <summary>◈ 卫星模型</summary>
+    <summary>◈ 卫星模型与姿态</summary>
     <div class="model-body">
+      <div class="model-section-title">模型</div>
       <div class="model-actions">
         <label class="file-btn" for="sat-model-file">选择几何文件</label>
         <input id="sat-model-file" type="file" hidden
@@ -185,9 +200,34 @@
         <div class="solar-head"><span>显示尺寸</span><span class="val" id="v-sat-size">1.00×</span></div>
         <input type="range" id="s-sat-size" min="0.25" max="4" step="0.05" value="1">
       </div>
+
+      <div class="model-section-title divided">姿态</div>
+      <div class="model-formats">本体轴：+X 沿轨 · +Z 对地 · 欧拉角顺序 ZYX</div>
+      <label class="solar-head" for="att-reference">姿态基准</label>
+      <select class="attitude-select" id="att-reference">
+        <option value="lvlh">轨道坐标系 LVLH（对地定向）</option>
+        <option value="eci">地心惯性系 ECI（空间固定）</option>
+      </select>
+      <div class="solar-slider">
+        <div class="solar-head"><span>滚转 Roll · X</span><span class="val" id="v-att-roll">0°</span></div>
+        <input type="range" id="s-att-roll" min="-180" max="180" step="1" value="0">
+      </div>
+      <div class="solar-slider">
+        <div class="solar-head"><span>俯仰 Pitch · Y</span><span class="val" id="v-att-pitch">0°</span></div>
+        <input type="range" id="s-att-pitch" min="-180" max="180" step="1" value="0">
+      </div>
+      <div class="solar-slider">
+        <div class="solar-head"><span>偏航 Yaw · Z</span><span class="val" id="v-att-yaw">0°</span></div>
+        <input type="range" id="s-att-yaw" min="-180" max="180" step="1" value="0">
+      </div>
+      <button class="btn mini-action" id="btn-att-reset" type="button">姿态归零</button>
+      <label class="chk mini-action"><input type="checkbox" id="c-body-axes" checked> 显示本体坐标系（X/Y/Z）</label>
     </div>
   </details>
 
+  <details class="elements-box" open>
+    <summary>⌁ 轨道六根数</summary>
+    <div class="elements-body">
   <div class="ctrl" id="ctrl-a" style="--c:#4dd0e1">
     <div class="ctrl-head" title="点击显示/隐藏对应图形"><span class="dot"></span><span class="name">半长轴 <span class="sym">a</span></span><span class="val" id="v-a"></span></div>
     <input type="range" id="s-a" min="6600" max="60000" step="50">
@@ -223,6 +263,8 @@
     <input type="range" id="s-nu" min="0" max="360" step="0.5">
     <div class="hint">卫星此刻在轨道上的<b>位置</b>：近地点 → 卫星</div>
   </div>
+    </div>
+  </details>
 
   <div class="row">
     <button class="btn" id="btn-play">▶ 播放轨道运动</button>
@@ -286,6 +328,7 @@
 <script src="libs/occt-import-js.js"></script>
 <script src="solar-shadow.js"></script>
 <script src="satellite-model.js"></script>
+<script src="satellite-attitude.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -7,6 +7,16 @@ IGES/IGS, BREP/BRP, STL, and OBJ are supported. CAD files are tessellated locall
 the browser with OpenCascade; models are automatically centered and scaled, and
 the selected file is never uploaded.
 
+Satellite attitude supports an LVLH nadir-pointing frame and an ECI inertial
+frame. Roll, pitch, and yaw use intrinsic ZYX order and are composed internally
+as quaternions. Imported CAD models display an attached, toggleable body-frame
+triad: X is red, Y is green, and Z is blue.
+
+The sidebar groups related controls into collapsible panels for Sun and shadow,
+satellite model and attitude, and the six Keplerian elements. The elements panel
+opens by default; model import, display scale, reference frame, Euler angles,
+attitude reset, and the body-frame triad are kept together in the satellite panel.
+
 ## Run
 
 Static single-page app — dependencies are vendored, nothing to install. You can

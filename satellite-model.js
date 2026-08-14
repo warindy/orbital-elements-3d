@@ -256,7 +256,7 @@
       if (!child.material) return;
       var materials = Array.isArray(child.material) ? child.material : [child.material];
       materials.forEach(function (mat) {
-        if (!mat.color) return;
+        if (!mat.color || mat.userData.ignoreSolarState) return;
         var base = mat.userData.satelliteBaseColor || mat.color;
         mat.color.copy(base);
         if (state === "penumbra") mat.color.lerp(new THREE.Color(0xffb74d), 0.48);
